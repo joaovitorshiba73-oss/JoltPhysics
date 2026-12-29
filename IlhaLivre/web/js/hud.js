@@ -48,7 +48,7 @@ export function build()
 	g.lineWidth = 9; g.beginPath(); g.moveTo(q(W.AIRFIELD.x), q(W.AIRFIELD.z - 200)); g.lineTo(q(W.AIRFIELD.x), q(W.AIRFIELD.z + 200)); g.stroke(); g.fillStyle = '#9fb0b699'; for (const b of W.buildings) g.fillRect(q(b.x - b.w / 2), q(b.z - b.d / 2), b.w / k, b.d / k);
 	for (const [id, w, h] of [['minimap', PLANE, PLANE], ['marks', WIDE, HIGH]]) { const e = $(id); e.width = w * SHARP; e.height = h * SHARP; }
 }
-const ICONS = { box: 'M-6-3 0-6 6-3V4L0 7-6 4ZM-6-3 0 0 6-3M0 0V7', wrench: 'M-7 5 0-2A4.6 4.6 0 0 1 5-7L3-4 4-2 6-1 8-4A4.6 4.6 0 0 1 2 1L-4 8Z', flag: 'M-4 7V-6H6L3-2 6 2H-4', pin: 'M0 7C-5 1-5-1-5-2a5 5 0 0 1 10 0C5-1 5 1 0 7Z' }, paths = {};
+const ICONS = { aim: 'M0-6A6 6 0 1 0 .1-6M0-3A3 3 0 1 0 .1-3', box: 'M-6-3 0-6 6-3V4L0 7-6 4ZM-6-3 0 0 6-3M0 0V7', wrench: 'M-7 5 0-2A4.6 4.6 0 0 1 5-7L3-4 4-2 6-1 8-4A4.6 4.6 0 0 1 2 1L-4 8Z', flag: 'M-4 7V-6H6L3-2 6 2H-4', pin: 'M0 7C-5 1-5-1-5-2a5 5 0 0 1 10 0C5-1 5 1 0 7Z' }, paths = {};
 // s: { x, z, yaw (camera), heading (player), zoom, icons: [{ x, z, icon, color, edge }] }
 export function map(s)
 {
@@ -74,7 +74,7 @@ export function street(x, z)
 {
 	if (asked && Math.hypot(x - asked[0], z - asked[1]) < 3) return where; asked = [x, z]; const T = W.TOWN, a = Math.abs(x - T.x) < 156 && Math.abs(z - T.z) < 146, found = [];
 	if (a) { const u = (x - T.x) / T.dx + 2, v = (z - T.z) / T.dz + 2, i = clamp(Math.round(u), 0, 4), j = clamp(Math.round(v), 0, 4); found.push([Math.abs(u - i) * T.dx, LONG[i]], [Math.abs(v - j) * T.dz, CROSS[j]]); found.sort((p, q) => p[0] - q[0]); }
-	else for (const r of W.roads) { let d = 1e9; for (const p of r.p) d = Math.min(d, Math.hypot(p[0] - x, p[1] - z)); found.push([d, NAMES[r.name] ?? r.name]); } if (!a) found.sort((p, q) => p[0] - q[0]);
+	else for (const r of W.roads) { if (r.name === 'Rua' || r.name === 'Avenida') continue; let d = 1e9; for (const p of r.p) d = Math.min(d, Math.hypot(p[0] - x, p[1] - z)); found.push([d, NAMES[r.name] ?? r.name]); } if (!a) found.sort((p, q) => p[0] - q[0]);
 	const first = found[0] && found[0][0] < (a ? 40 : 25) ? found[0][1] : null, second = first && found.find(f => f[1] !== first && f[0] < 26)?.[1], l = W.landmarks.find(o => Math.hypot(o.x - x, o.z - z) < o.r)?.name, zone = REGIONS.find(r => r[1](x, z))[0], onRoad = found[0] && found[0][0] < 14;
 	return where = [first ?? l ?? 'Fora da estrada', second ?? '', a ? 'Centro, Porto Sol' : l && first ? `${l}, Ilha Livre` : `${zone}, Ilha Livre`, a ? 60 : onRoad ? 80 : 0];
 }

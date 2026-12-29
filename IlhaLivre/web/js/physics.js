@@ -108,6 +108,7 @@ class Tracked
 	setDynamic(on) { bodies.SetMotionType(this.id, on ? J.EMotionType_Dynamic : J.EMotionType_Kinematic, J.EActivation_Activate); }
 	// Lifts and slows whatever is below sea level
 	float(buoyancy, dt) { bodies.ApplyBuoyancyImpulse(this.id, RV(this.p[0], 0, this.p[2]), up, buoyancy, 0.6, 0.08, zero, water, dt); }
+	push(p, x, y, z) { bodies.ActivateBody(this.id); this.body.AddImpulse(V(x, y, z), RV(...p)); }
 	impulse(x, y, z) { bodies.ActivateBody(this.id); this.body.AddImpulse(V(x, y, z)); }
 }
 
@@ -285,6 +286,16 @@ export function castRay(x, y, z, dx, dy, dz)
 	collector.Reset();
 	system.GetNarrowPhaseQuery().CastRay(ray, raySettings, collector, staticBP, staticObj, bodyFilter, shapeFilter);
 	return collector.HadHit() ? collector.mHit.mFraction : 1;
+}
+
+// What a bullet meets: fraction, normal and the entry that was tagged on the body
+const tags = new Map();
+export const tag = (body, info) => { tags.set(body.GetID().GetIndexAndSequenceNumber(), info); return body; };
+export function shoot(x, y, z, dx, dy, dz)
+{
+	rv1.Set(x, y, z); v2.Set(dx, dy, dz); ray.mOrigin = rv1; ray.mDirection = v2; collector.Reset(); system.GetNarrowPhaseQuery().CastRay(ray, raySettings, collector, movingBP, movingObj, bodyFilter, shapeFilter);
+	if (!collector.HadHit()) return null; const h = collector.mHit, f = h.mFraction, id = h.mBodyID, body = system.GetBodyLockInterfaceNoLock().TryGetBody(id), n = body.GetWorldSpaceSurfaceNormal(h.mSubShapeID2, RV(x + dx * f, y + dy * f, z + dz * f));
+	return { f, n: [n.GetX(), n.GetY(), n.GetZ()], hit: tags.get(id.GetIndexAndSequenceNumber()) };
 }
 
 export const heading = ([x, y, z, w]) => Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y));

@@ -161,11 +161,12 @@ export function makePerson({ skin = 0x9a6440, shirt = 0xffd23f, pants = 0x2b59c3
 	const legs = [-1, 1].map(s => { const l = limb(0.085, 0.42, pants, 0.062, 0.4, skin, true); l.position.set(s * 0.1, 0.9, 0); return l; });
 	const arms = [-1, 1].map(s => { const l = limb(0.06, 0.28, shirt, 0.045, 0.25, skin, false); l.position.set(s * 0.26, 1.38, 0); l.rotation.z = s * 0.12; return l; });
 	const h = new T.Group(); h.position.y = 1.56; h.add(mesh(head.build()));
-	const body = new T.Group(); body.add(mesh(torso.build()), h, ...arms, ...legs);
+	const body = new T.Group(); torso.rot = mesh(torso.build()); body.add(torso.rot, h, ...arms, ...legs); g.rig = { body, torso: torso.rot, head: h, arms };
 	g.add(body);
 	g.pose = (phase, speed, air, swim) =>
 	{
 		const k = Math.min(1, speed / 6), s = Math.sin(phase), amp = 0.25 * Math.min(1, speed) + 0.65 * k;
+		torso.rot.rotation.y = 0; arms.forEach((l, i) => { l.position.set(i ? 0.26 : -0.26, 1.38, 0); l.rotation.set(0, 0, i ? 0.12 : -0.12); });
 		legs.forEach((l, i) => { const d = i ? s : -s; l.rotation.x = -d * amp; l.low.rotation.x = Math.max(0, i ? Math.cos(phase) : -Math.cos(phase)) * amp * 1.5; });
 		arms.forEach((l, i) => { const d = i ? -s : s; l.rotation.x = -d * amp; l.low.rotation.x = -0.15 - k * 1.1; });
 		body.position.y = Math.abs(Math.cos(phase)) * 0.05 * amp - 0.02; body.rotation.x = k * 0.14;

@@ -13,6 +13,7 @@ import * as Rain from './rain.js';
 import { SPECS } from './specs.js';
 import { load as loadCars } from './cars.js';
 import * as Hud from './hud.js';
+import * as Arms from './arms.js';
 import { input, initInput, poll, settings as look } from './input.js';
 
 const $ = id => document.getElementById(id), { heightAt, groundAt, clamp, lerp } = W;
@@ -24,7 +25,7 @@ const frames = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 
 const buzz = ms => { try { navigator.vibrate?.(ms); } catch { /* not available */ } };
 
 // ---- Saved state ----------------------------------------------------------------------------
-const save = { money: 0, motor: 0, nitro: 0, colors: {}, kites: [], best: {}, seen: [], jump: 0, deliveries: 0, hour: 9, pos: null, last: 'jipe', gfx: 1, fps: 1, clock: 0, rain: 1, sens: 1, snd: true, radio: true };
+const save = { money: 0, motor: 0, nitro: 0, colors: {}, kites: [], best: {}, seen: [], jump: 0, deliveries: 0, hour: 9, pos: null, last: 'jipe', gfx: 1, fps: 1, clock: 0, rain: 1, sens: 1, snd: true, radio: true, gun: 'mao', slots: {}, ammo: {}, range: 0 };
 function loadSave()
 {
 	try { Object.assign(save, JSON.parse(localStorage.getItem(KEY) ?? '{}')); } catch { /* storage may be blocked */ }
@@ -45,7 +46,7 @@ const lamps = [], vehicles = [], props = [], traffic = [], people = [], kiteMesh
 function addVehicle(type, x, z, r)
 {
 	const spec = SPECS[type], v = new P.Vehicle(spec, [x, groundAt(x, z) - M.carGround(type) + 0.15, z], r);
-	v.type = type; v.mesh = M.makeCar(type, save.colors[type] ?? spec.color, { cap: 0xff5a3c }); v.mesh.driver.visible = false; S.scene.add(v.mesh); v.park(); vehicles.push(v);
+	v.type = type; v.mesh = M.makeCar(type, save.colors[type] ?? spec.color, { cap: 0xff5a3c }); v.mesh.driver.visible = false; S.scene.add(v.mesh); v.park(); P.tag(v.body, { kind: 'vehicle', o: v }); vehicles.push(v);
 	return v;
 }
 
@@ -55,9 +56,9 @@ function populate()
 	P.addTerrain();
 	for (const b of W.buildings) P.addStatic(P.boxShape(b.w / 2, b.h / 2, b.d / 2), [b.x, b.y + b.h / 2, b.z], P.yaw(b.r));
 	for (const b of W.buildings) if (b.shop && b.face) { const top = b.h > 9 ? b.h : 2.6; P.addStatic(P.boxShape(b.w / 2, (top - 1.98) / 2, 0.66), [b.x, b.y + (top + 1.98) / 2, b.z + b.face * (b.d / 2 + 0.64)]); }	// Awnings and balconies, also keeps the camera out
-	for (const t of W.trees) P.addStatic(P.cylinderShape(2, 0.26), [t.x, t.y + 2, t.z]);
+	for (const t of W.trees) P.tag(P.addStatic(P.cylinderShape(2, 0.26), [t.x, t.y + 2, t.z]), { kind: 'wood' });
 	for (let a = 0; a < 4; ++a) for (let b = 0; b < 4; ++b) P.addStatic(P.boxShape(W.SLAB[0], 0.3, W.SLAB[1]), [W.TOWN.x + (a - 1.5) * 70, W.PAVE_Y - 0.3, W.TOWN.z + (b - 1.5) * 65], flat, { friction: 1 });
-	W.lamps.forEach(([x, z], i) => lamps.push({ x, z, i, body: P.addStatic(P.cylinderShape(2.7, 0.12), [x, W.PAVE_Y + 2.7, z]) }));
+	W.lamps.forEach(([x, z], i) => lamps.push({ x, z, i, body: P.tag(P.addStatic(P.cylinderShape(2.7, 0.12), [x, W.PAVE_Y + 2.7, z]), { kind: 'metal' }) }));
 	for (const [x, z, h] of W.poles) P.addStatic(P.cylinderShape((h ?? 8.6) / 2, h ? 0.08 : 0.17), [x, W.PAVE_Y + (h ?? 8.6) / 2, z]);
 	for (const r of W.ramps) P.addStatic(P.boxShape(r.w / 2, 0.175, r.l / 2), r.pos, r.quat, { friction: 0.9 });
 	const L = W.LIGHTHOUSE; P.addStatic(P.cylinderShape(10, 2.5), [L.x, heightAt(L.x, L.z) + 10, L.z]);
@@ -73,7 +74,7 @@ function populate()
 	const prop = (kind, x, z, dy = 0) =>
 	{
 		const [g, shape, mass, h] = kinds[kind], m = M.mesh(g), b = P.addDynamic(shape, [x, groundAt(x, z) + h + dy, z], flat, { mass, restitution: kind === 'ball' ? 0.75 : 0.1, friction: 0.6, angularDamping: 0.3, linearDamping: kind === 'ball' ? 0.25 : 0.05 });
-		S.scene.add(m); props.push({ b, m, kind });
+		S.scene.add(m); const o = { b, m, kind }; props.push(o); P.tag(b.body, { kind, o });
 	};
 	for (let i = 0; i < 10; ++i) prop('cone', W.AIRFIELD.x + (i % 2 ? 6 : -6), W.AIRFIELD.z - 110 + i * 9);
 	for (let y = 0; y < 3; ++y) for (let i = 0; i < 4 - y; ++i) prop('crate', W.AIRFIELD.x - 1.7 + i * 1.08 + y * 0.54, W.AIRFIELD.z + 150, y * 1.01);
@@ -93,7 +94,7 @@ function populate()
 	types.forEach((type, i) =>
 	{
 		const s = SPECS[type], b = P.addKinematic(P.boxShape(s.box.w / 2, -M.carGround(type) - 0.03, s.box.l / 2 + 0.2), [ring[i * 9][0], 60 + i, ring[i * 9][1]], flat, { mass: s.mass, friction: 0.55, angularDamping: 0.4 }), m = M.makeCar(type, colors[i], { shirt: [0x20a39e, 0xffffff, 0xff5a3c, 0x2b59c3, 0xe85a9b, 0x6aa84f][i % 6], skin: [0x9a6440, 0x5a3a26, 0xc98d66][i % 3], hair: 0x1c120d });
-		S.scene.add(m); traffic.push({ id: i, b, m, type, ground: M.carGround(type), s: n / types.length * i, dir: i % 2 ? 1 : -1, v: 0, max: 11 + i % 3 });
+		S.scene.add(m); P.tag(b.body, { kind: 'traffic', o: { b, m } }); traffic.push({ id: i, b, m, type, ground: M.carGround(type), s: n / types.length * i, dir: i % 2 ? 1 : -1, v: 0, max: 11 + i % 3 });
 	});
 	const R = W.rng(12), skins = [0x5a3a26, 0x9a6440, 0xc98d66, 0xe3b08c, 0x7a4c30], shirts = [0xff5a3c, 0x20a39e, 0xffffff, 0xffd23f, 0x2b59c3, 0xe85a9b, 0x6aa84f], hairs = [0x1c120d, 0x3a2416, 0x8a8a8a, 0x6b3f1d];
 	for (let i = 0; i < 16; ++i)
@@ -140,6 +141,10 @@ function updateMission(dt)
 		if (d < 5) { const bonus = Math.round(m.left * 2); earn(m.pay + bonus); ++save.deliveries; endMission(true, `Entregue: ${cash(m.pay + bonus)}`, `${cash(bonus)} pela rapidez`); }
 		else if (m.left <= 0) endMission(false, 'O tempo acabou', 'Volte ao posto de entregas para tentar outra.');
 	}
+	else if (m?.type === 'range')
+	{
+		const r = Arms.range(dt, m, p); if (r) { Arms.resetRange(); if (!r.ok) endMission(false, 'Treino encerrado', 'Você saiu do estande.'); else { const best = m.pts > (save.range ?? 0); if (best) save.range = m.pts; earn(m.pts); endMission(true, `${m.hits} alvos derrubados`, `${best && m.pts ? 'Novo recorde. ' : ''}Você ganhou ${cash(m.pts)}.`); } }
+	}
 	else if (m?.type === 'race')
 	{
 		if (!state.car) { endMission(false, 'Corrida cancelada', 'Você saiu do carro.'); return; }
@@ -185,6 +190,7 @@ function buildSpots()
 	spots.push({ x: W.DELIVERY.x, z: W.DELIVERY.z, r: 5, icon: 'box', label: 'Pegar uma entrega', color: 0xffd23f, run: startDelivery });
 	spots.push({ x: W.GARAGE.x, z: W.GARAGE.z, r: 6, icon: 'wrench', label: 'Entrar na oficina', color: 0xff5a3c, car: true, need: 'Traga um carro para a oficina', run: openShop });
 	for (const r of W.races) spots.push({ x: r.start[0], z: r.start[1], r: 7, icon: 'flag', label: `Correr: ${r.name}`, color: 0x20c5bd, car: true, need: `${r.name}: venha de carro`, run: () => startRace(r) });
+	spots.push({ x: Arms.RANGE.x, z: Arms.RANGE.z, r: 4, icon: 'aim', label: 'Treino de tiro', color: 0xffffff, foot: true, need: 'Desça para treinar tiro', run: Arms.startRange });
 	const g = new T.CylinderGeometry(1, 1, 1.6, 32, 1, true).translate(0, 0.8, 0), fade = new Float32Array(g.attributes.position.count * 4);
 	for (let i = 0; i < fade.length / 4; ++i) fade.set([1, 1, 1, g.attributes.position.getY(i) < 0.1 ? 0.8 : 0], i * 4);
 	g.setAttribute('color', new T.BufferAttribute(fade, 4));
@@ -198,7 +204,7 @@ function updateSpots()
 {
 	const p = focusPos(), busy = !!state.mission; state.near = null;
 	for (const s of spots) { s.m.visible = !busy; if (!busy && Math.hypot(s.x - p[0], s.z - p[2]) < s.r) state.near = s; }
-	const n = state.near, b = $('action'), ok = n && (!n.car || state.car);
+	const n = state.near, b = $('action'), ok = n && (!n.car || state.car) && (!n.foot || !state.car);
 	show('action', !!n || !!state.mission); b.disabled = !!n && !ok;
 	text('action', n ? ok ? n.label : n.need : 'Desistir');
 	if (!state.car) { const v = nearestVehicle(4.2); show('enter', !!v); }
@@ -277,7 +283,7 @@ function simulate(dt)
 	}
 	else
 	{
-		const c = Math.cos(cam.yaw), s = Math.sin(cam.yaw), speed = player.swimming ? 3.2 : input.run ? 8.5 : 6.8;
+		const c = Math.cos(cam.yaw), s = Math.sin(cam.yaw), speed = (player.swimming ? 3.2 : input.run ? 8.5 : 6.8) * Arms.slow();
 		const jump = input.pressed.delete('jump') ? 7.6 : 0;
 		player.save(); player.step((s * input.y - c * input.x) * speed, (c * input.y + s * input.x) * speed, jump, dt);
 		const r = Math.hypot(player.p[0], player.p[2]); if (r > 985) player.setPosition([player.p[0] * 984 / r, player.p[1], player.p[2] * 984 / r]);
@@ -306,7 +312,7 @@ function hitLamps(v)
 		if (!l.body) continue; const dx = l.x - v.p[0], dz = l.z - v.p[2], a = (dx * vx + dz * vz) / s, b = Math.abs(dx * vz - dz * vx) / s;
 		if (a < 0 || a > SPECS[v.type].box.l / 2 + 0.25 + s * STEP * 2 || b > (SPECS[v.type].moto ? 0.4 : 1.15)) continue;
 		P.removeStatic(l.body); l.body = null; const o = S.breakLamp(l.i), t = P.addDynamic(P.cylinderShape(2.7, 0.1), o.pos, o.quat, { mass: 70, friction: 0.6, angularDamping: 0.2 });
-		t.impulse(vx * 25, 90, vz * 25); props.push({ b: t, m: o.mesh, lift: 0.7, kind: 'pole' }); FX.burst(l.x, W.PAVE_Y + 0.4, l.z, 10, [1, 0.85, 0.5], 3, 0.15); A.play('pole', 0.8, { p: [l.x, 8, l.z] }); A.play('glass', 0.3, { p: [l.x, 11, l.z], late: 0.05 });
+		t.impulse(vx * 25, 90, vz * 25); { const k = { b: t, m: o.mesh, lift: 0.7, kind: 'pole' }; props.push(k); P.tag(t.body, { kind: 'pole', o: k }); } FX.burst(l.x, W.PAVE_Y + 0.4, l.z, 10, [1, 0.85, 0.5], 3, 0.15); A.play('pole', 0.8, { p: [l.x, 8, l.z] }); A.play('glass', 0.3, { p: [l.x, 11, l.z], late: 0.05 });
 	}
 }
 const DUST = [[0.8, 0.8, 0.82], [0.75, 0.72, 0.66], [0.5, 0.42, 0.28], [0.86, 0.74, 0.52]];
@@ -441,17 +447,21 @@ function moveTraffic(dt)
 	}
 }
 
+// Shots frighten whoever is near
+function scare(r) { const p = focusPos(); for (const o of people) if (Math.hypot(o.m.position.x - p[0], o.m.position.z - p[2]) < r) o.scare = 5 + Math.random() * 3; }
+let glareT = 0;
+function glare(p, d) { glareT = 0.045; headlight.position.copy(p); headlight.target.position.copy(p).addScaledVector(d, 10); headlight.target.updateMatrixWorld(); }
 function movePeople(dt)
 {
 	const me = focusPos(), fast = state.car ? Math.abs(state.car.forwardSpeed()) : 0, hx = 28.8, hz = 26.4, per = 4 * (hx + hz);
 	for (const o of people)
 	{
-		const far = Math.hypot(o.m.position.x - me[0], o.m.position.z - me[2]); o.m.visible = far < 110; o.t = (o.t + o.dir * o.v * dt / per + 1) % 1; if (far > 130) { o.m.position.set(o.cx, 7, o.cz); continue; }
+		const far = Math.hypot(o.m.position.x - me[0], o.m.position.z - me[2]); o.m.visible = far < 110; const flee = (o.scare = Math.max(0, (o.scare ?? 0) - dt)) > 0; o.t = (o.t + o.dir * (flee ? 4.6 : o.v) * dt / per + 1) % 1; if (far > 130) { o.m.position.set(o.cx, 7, o.cz); continue; }
 		let d = o.t * per, x, z, nx = 0, nz = 0;
 		if (d < 2 * hx) { x = d - hx; z = -hz; nz = 1; } else if ((d -= 2 * hx) < 2 * hz) { x = hx; z = d - hz; nx = -1; } else if ((d -= 2 * hz) < 2 * hx) { x = hx - d; z = hz; nz = -1; } else { x = -hx; z = hz - (d - 2 * hx); nx = 1; }
 		const danger = fast > 3 && far < 9; o.off += ((danger ? 2.4 : 0) - o.off) * Math.min(1, dt * (danger ? 9 : 1.5));
 		const px = o.cx + x + nx * o.off, pz = o.cz + z + nz * o.off, vx = nz * o.dir * -1 * -1, vz = -nx * o.dir;
-		o.ph += o.v * dt * (danger ? 9 : 4.6); o.m.position.set(px, groundAt(px, pz), pz); o.m.rotation.y = Math.atan2(vx, vz); if (o.m.visible) o.m.pose(o.ph, danger ? 5 : o.v, false, false);
+		o.ph += o.v * dt * (danger || flee ? 9 : 4.6); o.m.position.set(px, groundAt(px, pz), pz); o.m.rotation.y = Math.atan2(vx, vz); if (o.m.visible) o.m.pose(o.ph, danger || flee ? 5 : o.v, false, false);
 	}
 }
 
@@ -462,7 +472,7 @@ function updateCamera(dt, t)
 	const v = state.car;
 	if (!state.playing) { const a = performance.now() / 26000 + 0.55; camera.position.set(95 + Math.sin(a) * 105, 24 + Math.sin(a * 1.7) * 4, 625 + Math.cos(a) * 105); camera.position.y = Math.max(camera.position.y, heightAt(camera.position.x, camera.position.z) + 6); camera.lookAt(70, 10, 590); focus.set(70, 7, 610); return; }
 	if (Math.abs(input.lookX) + Math.abs(input.lookY) > 0.0005) cam.idle = 0; else cam.idle += dt;
-	cam.yaw -= input.lookX; cam.pitch = clamp(cam.pitch + input.lookY, -0.25, 1.2); input.lookX = input.lookY = 0;
+	cam.yaw -= input.lookX; cam.pitch = clamp(cam.pitch + input.lookY, Arms.armed() ? -0.95 : -0.25, 1.2); input.lookX = input.lookY = 0;
 	let dist, height;
 	if (v)
 	{
@@ -470,7 +480,8 @@ function updateCamera(dt, t)
 		if (cam.idle > 1.2 && v.upY() > 0.3) { const [x, y, z, w] = v.q, a = Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y)) + (s < -2 ? Math.PI : 0); let d = a - cam.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); cam.yaw += d * (1 - Math.exp(-dt * (Math.abs(s) > 1 ? 4 : 1.2))); cam.pitch += (0.2 - cam.pitch) * (1 - Math.exp(-dt * 2)); }
 		dist = (SPECS[v.type].moto ? 4.3 : 6.2) + Math.min(2.6, Math.abs(s) * 0.06); height = SPECS[v.type].moto ? 0.95 : 1.15;
 	}
-	else { focus.set(lerp(player.pp[0], player.p[0], t), lerp(player.pp[1], player.p[1], t), lerp(player.pp[2], player.p[2], t)); dist = 4.6; height = 1.55; if (cam.idle > 1.5 && input.y > 0.2) cam.yaw -= input.x * dt * 1.1; }
+	else { focus.set(lerp(player.pp[0], player.p[0], t), lerp(player.pp[1], player.p[1], t), lerp(player.pp[2], player.p[2], t)); dist = 4.6; height = 1.55; if (cam.idle > 1.5 && input.y > 0.2 && !Arms.armed()) cam.yaw -= input.x * dt * 1.1; }
+	if (Arms.view(dt, focus, cam, camera, state.shake > 0.01 ? Math.sin(performance.now() / 17) * (state.shake *= Math.exp(-dt * 7)) * 0.35 : 0)) return;
 	const cp = Math.cos(cam.pitch), dx = -Math.sin(cam.yaw) * cp, dy = Math.sin(cam.pitch), dz = -Math.cos(cam.yaw) * cp;
 	const hit = P.castRay(focus.x, focus.y + height, focus.z, dx * dist, dy * dist, dz * dist), d = hit < 1 ? Math.max(1.2, hit * dist - 0.35) : dist;
 	cam.dist = d < cam.dist ? d : cam.dist + (d - cam.dist) * (1 - Math.exp(-dt * 4));
@@ -497,10 +508,10 @@ function present(dt, t)
 	if (!state.car)
 	{
 		const s = Math.hypot(player.v[0], player.v[2]); phase += dt * (player.swimming ? 4 : 3 + s * 1.25);
-		hero.position.copy(focus); if (s > 0.4) { const a = Math.atan2(player.v[0], player.v[2]) - hero.rotation.y; hero.rotation.y += Math.atan2(Math.sin(a), Math.cos(a)) * (1 - Math.exp(-dt * 12)); }
-		hero.pose(phase, s, !player.ground && !player.swimming && player.p[1] - heightAt(player.p[0], player.p[2]) > 0.4, player.swimming);
+		hero.position.copy(focus); if (Arms.steady()) { const a = cam.yaw - hero.rotation.y; hero.rotation.y += Math.atan2(Math.sin(a), Math.cos(a)) * (1 - Math.exp(-dt * 18)); } else if (s > 0.4) { const a = Math.atan2(player.v[0], player.v[2]) - hero.rotation.y; hero.rotation.y += Math.atan2(Math.sin(a), Math.cos(a)) * (1 - Math.exp(-dt * 12)); }
+		hero.pose(phase, s, !player.ground && !player.swimming && player.p[1] - heightAt(player.p[0], player.p[2]) > 0.4, player.swimming); Arms.lower(); Arms.pose(dt, cam, s);
 	}
-	if (state.car) { state.car.mesh.updateMatrixWorld(); headlight.intensity = S.env.night * 260 + (S.env.lights - S.env.night) * 90; headlight.position.set(0, SPECS[state.car.type].moto ? 0.35 : 0.5, SPECS[state.car.type].moto ? 0.75 : 1.6).applyMatrix4(state.car.mesh.matrixWorld); headlight.target.position.set(0, -1.2, 22).applyMatrix4(state.car.mesh.matrixWorld); headlight.target.updateMatrixWorld(); } else headlight.intensity = 0;
+	if (state.car) { state.car.mesh.updateMatrixWorld(); headlight.intensity = S.env.night * 260 + (S.env.lights - S.env.night) * 90; headlight.position.set(0, SPECS[state.car.type].moto ? 0.35 : 0.5, SPECS[state.car.type].moto ? 0.75 : 1.6).applyMatrix4(state.car.mesh.matrixWorld); headlight.target.position.set(0, -1.2, 22).applyMatrix4(state.car.mesh.matrixWorld); headlight.target.updateMatrixWorld(); } else if (glareT > 0) { glareT -= dt; headlight.intensity = 90; } else headlight.intensity = 0;
 }
 
 // ---- Maps -----------------------------------------------------------------------------------
@@ -562,7 +573,7 @@ function bindMenus()
 	bind('gfx', 'gfx', applyGfx); bind('clock', 'clock', () => { if (!save.clock) S.setTime(S.SUNSET); }); bind('rain', 'rain', () => S.uniforms.uRain.value = +save.rain); bind('fps', 'fps', () => {}); bind('sens', 'sens', () => look.sens = save.sens); bind('snd', 'snd', () => A.setVolume(save.snd)); bind('radio', 'radio', () => A.setRadio(save.radio));
 	$('bigmap').onclick = e => { const r = e.target.getBoundingClientRect(), k = 2 * W.HALF / r.width; state.waypoint = [(e.clientX - r.left) * k - W.HALF, (e.clientY - r.top) * k - W.HALF]; drawBig(); A.sfx.tap(); };
 	addEventListener('resize', resize); document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(true); A.setVolume(false); } else A.setVolume(save.snd); });
-	window.ilhaBack = () => { if (!$('shop').hidden) $('leave').click(); else if (!$('cars').hidden) closeCars(); else if (state.playing) pause(!state.paused); };	// Android back button
+	window.ilhaBack = () => { if (!$('shop').hidden) $('leave').click(); else if (!$('cars').hidden) closeCars(); else if (!$('wheel').hidden) Arms.closeWheel(); else if (state.playing) pause(!state.paused); };	// Android back button
 }
 
 // ---- Main loop ------------------------------------------------------------------------------
@@ -580,13 +591,14 @@ function loop(now)
 	if (state.playing)
 	{
 		if (press.delete('car')) { if (state.car) exit(); else { const v = nearestVehicle(4.2); if (v) enter(v); } }
-		if (press.delete('action')) { const n = state.near; if (n && (!n.car || state.car)) n.run(); else if (state.mission) { text('count', ''); endMission(false, 'Missão abandonada', ''); } }
+		if (press.delete('action')) { const n = state.near; if (n && (!n.car || state.car) && (!n.foot || !state.car)) n.run(); else if (state.mission) { text('count', ''); Arms.resetRange(); endMission(false, 'Missão abandonada', ''); } }
 		if (press.delete('call')) { openCars(); return; }
+		if (press.delete('wheel') && !state.car) { Arms.openWheel(); return; }
 		if (state.car) press.delete('jump');
 	}
 	acc = Math.min(acc + dt, STEP * 5);
 	while (acc >= STEP) { state.playing ? simulate(STEP) : (moveTraffic(STEP), P.step(STEP)); acc -= STEP; }
-	const t = acc / STEP;
+	const t = acc / STEP; if (state.playing) Arms.update(dt);
 	if (save.clock) S.setTime((S.env.hour + dt * 24 / DAY_SECONDS) % 24);
 	updateCamera(dt, t); present(dt, t); state.call = Math.max(0, state.call - dt);
 	if (state.playing && !state.paused)
@@ -622,6 +634,7 @@ async function boot()
 		S.build(); FX.init(S.scene); Spray.init(S.scene); Rain.init(S.scene); S.hiddenInMirror.push(Rain.mesh); await stage('Estacionando os carros', '80%'); populate(); buildSpots(); drawMapImage(); Hud.build();
 		hero = M.makePerson({ cap: 0xff5a3c, bag: true }); S.scene.add(hero); headlight = new T.SpotLight(0xfff1cf, 0, 70, 0.5, 0.6, 1.4); S.scene.add(headlight, headlight.target);
 		const s = save.pos && heightAt(save.pos[0], save.pos[2]) > 0.3 ? save.pos : [W.TOWN.x + 3, 0, 636]; player = new P.Character([s[0], groundAt(s[0], s[2]) + 0.4, s[2]]); cam.yaw = save.pos ? 0 : -1.35; hero.rotation.y = cam.yaw; focus.set(...player.p);
+		Arms.paint(renderer); Arms.init({ state, save, cam, camera, hero, scene: S.scene, player: () => player, toast, goal, buzz, scare, glare, shake: v => { state.shake = Math.max(state.shake ?? 0, v); } });
 		S.setTime(save.clock ? save.hour : S.SUNSET); initInput($('touch')); bindMenus(); text('money', cash(save.money));
 		A.prepare([...new Set([save.last, 'moto', 'jipe', ...traffic.map(c => c.type), ...Object.keys(SPECS)])]); await stage('Pronto', '100%'); S.updateEnv(renderer); S.updateMirror(renderer, 0, focus, [...S.mirrorHidden(), hero]); renderer.compile(S.scene, camera);
 	}
@@ -629,7 +642,7 @@ async function boot()
 	document.body.classList.replace('loading', 'menu'); show('load', false); show('bar', false); show('play', true); show('full', !window.IlhaApp && !!document.documentElement.requestFullscreen); show('keys', matchMedia('(pointer:fine)').matches);
 	const hot = window.claude?.hot; hot?.snapshot?.(() => { store(); return { save }; });
 	setInterval(() => state.playing && !state.paused && store(), 10000); addEventListener('pagehide', store);
-	window.game = { A, exit, callCar, openCars, state, save, vehicles, camera, get player() { return player; }, cam, input, enter, startRace, startDelivery, setTime: S.setTime, spots, renderer, races: W.races, simulate, updateMission, traffic, lamps, props, W, P, S, FX, Post, Mirror, Spray, Rain, groundAt, enterShop: openShop, fps: () => 1000 / avg };
+	window.game = { A, Arms, people, exit, callCar, openCars, state, save, vehicles, camera, get player() { return player; }, cam, input, enter, startRace, startDelivery, setTime: S.setTime, spots, renderer, races: W.races, simulate, updateMission, traffic, lamps, props, W, P, S, FX, Post, Mirror, Spray, Rain, groundAt, enterShop: openShop, fps: () => 1000 / avg };
 	last = performance.now(); requestAnimationFrame(loop);
 }
 const hotReady = window.claude?.hot?.ready;

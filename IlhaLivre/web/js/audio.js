@@ -9,7 +9,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = (a, b, v) => { 
 
 // ---- Building sounds in the background ------------------------------------------------------
 const ready = new Map(), wanted = new Set(); let jobs = [], busy = null, worker, ticket = 0;
-const KINDS = { bump: 3, crash: 3, glass: 2, pole: 2, wood: 3, drum: 2, cone: 2, ball: 2, puddle: 3, pop: 4, blowoff: 2, shift: 3, stepHard: 4, stepSoft: 4, stepWet: 4, stroke: 2, bird: 4, gull: 2 };
+const KINDS = { bump: 3, crash: 3, glass: 2, pole: 2, wood: 3, drum: 2, cone: 2, ball: 2, puddle: 3, pop: 4, blowoff: 2, shift: 3, stepHard: 4, stepSoft: 4, stepWet: 4, stroke: 2, bird: 4, gull: 2, gunzebra: 2, guncompacta: 2, guncaveira: 3, gunasa: 3, gunvioleta: 3, gunaco: 3, guntigre: 3, gunsussurro: 2, casing: 2, ricochet: 3, steel: 2, dirt: 2 };
 const nameOf = j => j.join();
 function want(job, first = false) { const k = nameOf(job); if (ready.has(k)) return; if (wanted.has(k)) { if (first) { const i = jobs.findIndex(j => nameOf(j) === k); if (i > 0) jobs.unshift(...jobs.splice(i, 1)); } return; } wanted.add(k); first ? jobs.unshift(job) : jobs.push(job); }
 function done(data) { const a = busy, b = new AudioBuffer({ length: data.length, sampleRate: RATE }); b.copyToChannel(data, 0); ready.set(nameOf(a), b); busy = null; work(); }

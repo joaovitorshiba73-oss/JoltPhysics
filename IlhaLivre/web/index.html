@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Ilha Livre</title>
-<meta name="claude:search" content="Ilha Livre is a 3D open world game in Portuguese set on a tropical Brazilian island. The player walks, swims, rides a motorcycle and drives twelve different cars with real physics, each with its own engine sound: jeep, classic beetle, pickup, supercar, V8 muscle car, sedan, small hatchback, SUV, rally car, van, electric car and formula racer. The player runs deliveries and races, jumps ramps, finds 30 kites and upgrades vehicles. Set at sunset in the rain on wet roads, with an optional day and night cycle. Touch controls in landscape, plus keyboard and gamepad; sandbox driving adventure, mundo aberto, GTA-like without violence.">
+<meta name="claude:search" content="Ilha Livre is a 3D open world game in Portuguese set on a tropical Brazilian island. The player walks, swims, rides a motorcycle and drives twelve different cars with real physics, each with its own engine sound: jeep, classic beetle, pickup, supercar, V8 muscle car, sedan, small hatchback, SUV, rally car, van, electric car and formula racer. On foot the player picks one of nine weapons from a weapon wheel, aims, shoots and trains at a shooting range on the beach. The player runs deliveries and races, jumps ramps, finds 30 kites and upgrades vehicles. Set at sunset in the rain on wet roads, with an optional day and night cycle. Touch controls in landscape, plus keyboard and gamepad; sandbox driving adventure, mundo aberto, GTA-like without violence.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
@@ -25,12 +25,18 @@
 		<button data-press="call" aria-label="Escolher carro" title="Escolher carro"><svg viewBox="0 0 24 24"><path d="M4 16v-4l2-5h12l2 5v4M4 12h16M4 16h16v3h-3v-3M4 16v3h3v-3"/></svg></button>
 		<button data-press="pause" aria-label="Pausar" title="Pausar"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
 	</div>
+	<button id="weapon" data-press="wheel" aria-label="Escolher arma"><img alt=""><span><b id="ammo"></b> <i id="spare"></i></span></button>
+	<div id="sight"><i></i><i></i><i></i><i></i><u></u></div>
 	<div id="speed" hidden><svg id="dial" viewBox="-20 0 240 230" role="img" aria-label="Painel do carro"></svg></div>
 	<div id="stick"><div id="knob"></div></div>
 	<button id="action" class="pill" data-press="action" hidden></button>
 	<div class="pad foot">
 		<button data-press="car" id="enter" hidden>Entrar</button>
+		<button data-press="reload" id="reload" hidden>Recarregar</button>
+		<button data-press="aim" id="aim" hidden>Mirar</button>
+		<i></i>
 		<button data-hold="jump" class="big">Pular</button>
+		<button data-hold="fire" id="fire" class="big gas" hidden>Atirar</button>
 	</div>
 	<div class="pad drive">
 		<button data-press="car">Sair</button>
@@ -45,12 +51,17 @@
 	<div id="count"></div>
 </div>
 
+<div id="wheel" hidden>
+	<svg id="ring" viewBox="0 0 500 500"></svg>
+	<div class="hub"><b id="gunName"></b><span id="gunAbout"></span><div><button id="prev" aria-label="Anterior"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><span id="gunCount"></span><button id="next" aria-label="Próxima"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div><button id="useGun">Usar</button></div>
+</div>
+
 <section id="title">
 	<h1>Ilha Livre</h1>
 	<p id="load">Carregando a física</p>
 	<div id="bar"><i></i></div>
 	<div class="row"><button id="play" class="main" hidden>Jogar</button><button id="full" hidden>Tela cheia</button></div>
-	<p id="keys" hidden>No teclado: WASD anda e dirige, espaço pula ou freia, F entra no carro, C escolhe o carro, H buzina, E aciona, M abre o mapa.</p>
+	<p id="keys" hidden>No teclado: WASD anda e dirige, espaço pula ou freia, F entra no carro, C escolhe o carro, H buzina, E aciona, M abre o mapa. Q abre as armas, mouse atira e mira, R recarrega.</p>
 </section>
 
 <section id="pause" class="sheet" hidden>
