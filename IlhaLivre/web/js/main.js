@@ -14,6 +14,7 @@ import { SPECS } from './specs.js';
 import { load as loadCars } from './cars.js';
 import * as Hud from './hud.js';
 import * as Arms from './arms.js';
+import * as Studio from './studio.js';
 import { makePerson, townLook, PLAYER, COP } from './people.js';
 import { input, initInput, poll, settings as look } from './input.js';
 
@@ -26,7 +27,7 @@ const frames = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 
 const buzz = ms => { try { navigator.vibrate?.(ms); } catch { /* not available */ } };
 
 // ---- Saved state ----------------------------------------------------------------------------
-const save = { money: 0, motor: 0, nitro: 0, colors: {}, kites: [], best: {}, seen: [], jump: 0, deliveries: 0, hour: 9, pos: null, last: 'jipe', gfx: 1, fps: 1, clock: 0, rain: 1, sens: 1, snd: true, radio: true, gun: 'mao', slots: {}, ammo: {}, range: 0 };
+const save = { money: 0, motor: 0, nitro: 0, colors: {}, parts: {}, kites: [], best: {}, seen: [], jump: 0, deliveries: 0, hour: 9, pos: null, last: 'jipe', gfx: 1, fps: 1, clock: 0, rain: 1, sens: 1, snd: true, radio: true, gun: 'mao', slots: {}, ammo: {}, range: 0 };
 function loadSave()
 {
 	try { Object.assign(save, JSON.parse(localStorage.getItem(KEY) ?? '{}')); } catch { /* storage may be blocked */ }
@@ -47,7 +48,7 @@ const lamps = [], vehicles = [], props = [], traffic = [], people = [], kiteMesh
 function addVehicle(type, x, z, r)
 {
 	const spec = SPECS[type], v = new P.Vehicle(spec, [x, groundAt(x, z) - M.carGround(type) + 0.15, z], r);
-	v.type = type; v.mesh = M.makeCar(type, save.colors[type] ?? spec.color, PLAYER); v.mesh.driver.visible = false; S.scene.add(v.mesh); v.park(); P.tag(v.body, { kind: 'vehicle', o: v }); vehicles.push(v);
+	v.type = type; v.mesh = M.makeCar(type, colorOf(type), PLAYER); v.mesh.driver.visible = false; S.scene.add(v.mesh); v.park(); P.tag(v.body, { kind: 'vehicle', o: v }); vehicles.push(v); outfit(v);
 	return v;
 }
 
@@ -213,19 +214,16 @@ function updateSpots()
 const nearestVehicle = max => { let best = null, bd = max; for (const v of vehicles) { const d = Math.hypot(v.p[0] - player.p[0], v.p[1] - player.p[1], v.p[2] - player.p[2]); if (d < bd) { bd = d; best = v; } } return best; };
 
 // ---- Garage ---------------------------------------------------------------------------------
-const MOTOR = [[500, 1.18], [1200, 1.38], [2500, 1.62]], NITRO = [600, 1500], PAINT = [0xf28c28, 0xffd23f, 0xc8371e, 0xe85a9b, 0x2b59c3, 0x79c2d0, 0x1f8a5b, 0xf4f4f4, 0x23272a];
-const torque = () => save.motor ? MOTOR[save.motor - 1][1] : 1;
-function openShop() { state.paused = true; state.shopCar = state.car; const hurt = (state.car.health ?? 1) < 0.99; state.car.health = 1; show('fixed', hurt); if (hurt) A.play('ratchet', 0.5); show('shop', true); show('hud', false); drawShop(); }
-function drawShop()
-{
-	const v = state.shopCar; text('wallet', `${SPECS[v.type].name}. Você tem ${cash(save.money)}.`);
-	const buy = (price, fn) => () => { if (save.money < price) return; save.money -= price; fn(); A.sfx.pick(); earn(0); drawShop(); }, box = $('items'); box.textContent = '';
-	const item = (name, level, prices, fn) => { const b = document.createElement('button'), a = document.createElement('b'), s = document.createElement('span'); a.textContent = name; const pr = prices[level]; s.textContent = pr ? cash(pr) : 'No máximo'; b.append(a, s); b.disabled = !pr || save.money < pr; b.onclick = buy(pr, fn); box.append(b); };
-	item(`Motor, nível ${save.motor} de 3`, save.motor, MOTOR.map(m => m[0]), () => { ++save.motor; v.setTuning(torque()); });
-	item(`Nitro, nível ${save.nitro} de 2`, save.nitro, NITRO, () => { ++save.nitro; state.nitro = 1; });
-	const c = $('paints'); c.textContent = '';
-	PAINT.forEach((k, i) => { const b = document.createElement('button'); b.style.background = `#${k.toString(16).padStart(6, '0')}`; b.ariaLabel = `Cor ${i + 1}`; b.disabled = save.money < 100; b.classList.toggle('on', save.colors[v.type] === k); b.onclick = buy(100, () => { save.colors[v.type] = k; vehicles.filter(o => o.type === v.type).forEach(o => o.mesh.paint.color.set(k)); }); c.append(b); });
-}
+const MOTOR = [1, 1.18, 1.38, 1.62], colorOf = type => save.colors[type] ?? Studio.SHOWN[type]?.color ?? SPECS[type].color;
+const torque = () => MOTOR[save.motor];
+// Puts the bought parts on a car, for the eye and for the physics
+function outfit(v) { const on = Studio.fitOf(save, v.type); v.mesh.fit?.(on); if (v.spec.moto) return; v.spec = Studio.specOf(v.type, on); v.surface.fill(-1); }
+const shop = {
+	save, repaired: false, renderer: () => renderer, sound: name => { if (name === 'fit') { A.play('ratchet', 0.5); buzz(25); } else A.sfx.tap(); },
+	changed(v, id) { vehicles.filter(k => k.type === v.type).forEach(k => { k.mesh.paint.color.set(colorOf(k.type)); outfit(k); }); if (id === 'motor') v.setTuning(torque()); if (id === 'nitro') state.nitro = 1; earn(0); store(); },
+	done(v) { S.setTime(S.env.hour); outfit(v); show('hud', true); show('nitro', save.nitro > 0); show('nitroBar', save.nitro > 0); state.paused = false; input.pressed.clear(); },
+};
+function openShop() { if (!state.car) return; state.paused = true; state.shopCar = state.car; shop.repaired = (state.car.health ?? 1) < 0.99; state.car.health = 1; show('hud', false); Studio.enter(renderer, state.car); if (shop.repaired) A.play('ratchet', 0.5); }
 
 // ---- Vehicles -------------------------------------------------------------------------------
 function enter(v) { if (state.car) state.car.mesh.driver.visible = false; state.car = v; v.mesh.driver.visible = true; save.last = v.type; v.setTuning(torque()); hero.visible = false; document.body.classList.add('driving'); show('speed', true); show('rings', true); show('nitro', save.nitro > 0); show('nitroBar', save.nitro > 0); cam.idle = 9; toast(SPECS[v.type].name, SPECS[v.type].about, 2200); A.engineOn(v.type); }
@@ -248,8 +246,8 @@ function placeCar(v, x, z) { const [rx, rz, a] = nearestRoad(x, z); v.teleport([
 // The list of cars. Choosing one while driving parks the current one and puts the player in the new one.
 function openCars()
 {
-	if (state.mission?.type === 'race') { unstuck(); return; } state.paused = true; show('cars', true); show('hud', false); show('reset', !!state.car); const box = $('fleet'); box.textContent = '';
-	for (const type of new Set([save.last, ...Object.keys(SPECS)])) { const b = document.createElement('button'), i = document.createElement('i'), a = document.createElement('b'), s = document.createElement('span'); i.style.background = hex(save.colors[type] ?? SPECS[type].color); a.textContent = SPECS[type].name; s.textContent = SPECS[type].about; b.append(i, a, s); b.onclick = () => { closeCars(); callCar(type); }; b.classList.toggle('on', state.car?.type === type); box.append(b); }
+	if (state.mission?.type === 'race') { unstuck(); return; } state.paused = true; show('cars', true); show('hud', false); show('reset', !!state.car); show('tune', !!state.car); const box = $('fleet'); box.textContent = '';
+	for (const type of new Set([save.last, ...Object.keys(SPECS)])) { const b = document.createElement('button'), i = document.createElement('i'), a = document.createElement('b'), s = document.createElement('span'); i.style.background = hex(colorOf(type)); a.textContent = SPECS[type].name; s.textContent = SPECS[type].about; b.append(i, a, s); b.onclick = () => { closeCars(); callCar(type); }; b.classList.toggle('on', state.car?.type === type); box.append(b); }
 }
 function closeCars() { show('cars', false); show('hud', true); state.paused = false; input.pressed.clear(); }
 function callCar(type)
@@ -499,7 +497,7 @@ function present(dt, t)
 	{
 		const far = Math.hypot(v.p[0] - camera.position.x, v.p[2] - camera.position.z); v.mesh.visible = far < 500; if (far >= 500) continue; v.mesh.detail?.(far);
 		v.apply(v.mesh, t); if (v !== state.car && !v.body.IsActive() && v.settled) continue; v.settled = v !== state.car && !v.body.IsActive(); if (v !== state.car) v.readWheels();
-		v.wheelState.forEach((w, i) => { const m = v.mesh.wheels[i]; m.position.y += (w.y - m.position.y) * Math.min(1, dt * 25); m.rotation.set(w.spin, w.steer, 0); if (i === 0 && v.mesh.fork) v.mesh.fork.rotation.y = w.steer; }); v.mesh.sync?.(); if (v.mesh.stand) v.mesh.stand.visible = v !== state.car;
+		v.wheelState.forEach((w, i) => { const m = v.mesh.wheels[i]; m.position.y += (w.y + (v.mesh.drop ?? 0) - m.position.y) * Math.min(1, dt * 25); m.rotation.set(w.spin, w.steer, 0); if (i === 0 && v.mesh.fork) v.mesh.fork.rotation.y = w.steer; }); v.mesh.sync?.(); if (v.mesh.stand) v.mesh.stand.visible = v !== state.car;
 	}
 	for (const c of traffic) { const near = Math.hypot((c.x ?? 0) - camera.position.x, (c.z ?? 0) - camera.position.z) < 450; c.m.visible = near; if (near) { c.m.detail?.(Math.hypot(c.x - camera.position.x, c.z - camera.position.z)); c.b.apply(c.m, t); c.m.wheels.forEach(w => w.rotation.x = c.spin); } }
 	for (const p of props) p.b.apply(p.m, t);
@@ -554,7 +552,7 @@ function drawBig()
 // ---- Menus ----------------------------------------------------------------------------------
 function pause(on)
 {
-	if (!state.playing || !$('shop').hidden || !$('cars').hidden) return; state.paused = on; show('pause', on); show('hud', !on); if (!on) { input.pressed.clear(); return; }
+	if (!state.playing || Studio.open || !$('cars').hidden) return; state.paused = on; show('pause', on); show('hud', !on); if (!on) { input.pressed.clear(); return; }
 	drawBig(); store(); const d = $('stats'); d.textContent = '';
 	const rows = [['Dinheiro', cash(save.money)], ['Pipas encontradas', `${save.kites.length} de ${W.kites.length}`], ['Lugares descobertos', `${save.seen.length} de ${W.landmarks.length}`], ['Entregas feitas', save.deliveries], ['Maior salto', save.jump ? `${save.jump.toFixed(1).replace('.', ',')} s` : 'Nenhum ainda'], ...W.races.map(r => [r.name, save.best[r.id] ? time(save.best[r.id]) : 'Não corrida'])];
 	for (const [k, v] of rows) { const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = k; b.textContent = v; d.append(a, b); }
@@ -569,12 +567,12 @@ function bindMenus()
 	const goFull = async () => { try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); await screen.orientation?.lock?.('landscape'); } catch { /* the page may not be allowed to */ } };
 	$('play').onclick = () => { A.start(); A.setVolume(save.snd); if (matchMedia('(pointer:coarse)').matches && !window.IlhaApp) goFull(); state.playing = true; state.paused = false; document.body.classList.remove('menu'); show('title', false); show('hud', true); cam.idle = 0; toast('Bem-vindo à ilha', save.pos ? 'Seu progresso foi carregado.' : 'A moto vermelha logo à frente é sua. O jipe laranja está atrás de você. Siga os marcadores no mapa.', 5000); };
 	$('full').onclick = goFull; $('closeCars').onclick = closeCars; $('reset').onclick = () => { unstuck(); closeCars(); }; $('resume').onclick = () => pause(false); $('unstuck').onclick = () => { unstuck(); pause(false); };
-	$('leave').onclick = () => { show('shop', false); show('hud', true); show('nitro', save.nitro > 0); show('nitroBar', save.nitro > 0); state.paused = false; input.pressed.clear(); };
+	$('tune').onclick = () => { show('cars', false); openShop(); };
 	const bind = (id, key, fn) => { const e = $(id), c = e.type === 'checkbox'; c ? e.checked = save[key] : e.value = save[key]; e.oninput = () => { save[key] = c ? e.checked : +e.value; fn(); store(); }; fn(); };
 	bind('gfx', 'gfx', applyGfx); bind('clock', 'clock', () => { if (!save.clock) S.setTime(S.SUNSET); }); bind('rain', 'rain', () => S.uniforms.uRain.value = +save.rain); bind('fps', 'fps', () => {}); bind('sens', 'sens', () => look.sens = save.sens); bind('snd', 'snd', () => A.setVolume(save.snd)); bind('radio', 'radio', () => A.setRadio(save.radio));
 	$('bigmap').onclick = e => { const r = e.target.getBoundingClientRect(), k = 2 * W.HALF / r.width; state.waypoint = [(e.clientX - r.left) * k - W.HALF, (e.clientY - r.top) * k - W.HALF]; drawBig(); A.sfx.tap(); };
 	addEventListener('resize', resize); document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(true); A.setVolume(false); } else A.setVolume(save.snd); });
-	window.ilhaBack = () => { if (!$('shop').hidden) $('leave').click(); else if (!$('cars').hidden) closeCars(); else if (!$('wheel').hidden) Arms.closeWheel(); else if (state.playing) pause(!state.paused); };	// Android back button
+	window.ilhaBack = () => { if (Studio.open) Studio.goBack(); else if (!$('cars').hidden) closeCars(); else if (!$('wheel').hidden) Arms.closeWheel(); else if (state.playing) pause(!state.paused); };	// Android back button
 }
 
 // ---- Main loop ------------------------------------------------------------------------------
@@ -588,6 +586,7 @@ function loop(now)
 	poll(dt);
 	const press = input.pressed;
 	if (press.delete('pause') || press.delete('map')) window.ilhaBack();
+	if (Studio.open) { Studio.frame(dt, renderer); press.clear(); input.lookX = input.lookY = 0; A.update(dt, { active: false, town: 0 }); return; }
 	if (state.paused && state.playing) { press.clear(); input.lookX = input.lookY = 0; A.update(dt, { active: false, town: 0 }); return; }
 	if (state.playing)
 	{
@@ -636,14 +635,14 @@ async function boot()
 		hero = makePerson(PLAYER); S.scene.add(hero); headlight = new T.SpotLight(0xfff1cf, 0, 70, 0.5, 0.6, 1.4); S.scene.add(headlight, headlight.target);
 		const s = save.pos && heightAt(save.pos[0], save.pos[2]) > 0.3 ? save.pos : [W.TOWN.x + 3, 0, 636]; player = new P.Character([s[0], groundAt(s[0], s[2]) + 0.4, s[2]]); cam.yaw = save.pos ? 0 : -1.35; hero.rotation.y = cam.yaw; focus.set(...player.p);
 		Arms.paint(renderer); Arms.init({ state, save, cam, camera, hero, scene: S.scene, player: () => player, toast, goal, buzz, scare, glare, shake: v => { state.shake = Math.max(state.shake ?? 0, v); } });
-		S.setTime(save.clock ? save.hour : S.SUNSET); initInput($('touch')); bindMenus(); text('money', cash(save.money));
+		S.setTime(save.clock ? save.hour : S.SUNSET); initInput($('touch')); bindMenus(); Studio.init(shop); text('money', cash(save.money));
 		A.prepare([...new Set([save.last, 'moto', 'jipe', ...traffic.map(c => c.type), ...Object.keys(SPECS)])]); await stage('Pronto', '100%'); S.updateEnv(renderer); S.updateMirror(renderer, 0, focus, [...S.mirrorHidden(), hero]); renderer.compile(S.scene, camera);
 	}
 	catch (e) { console.error(e); text('load', `Não foi possível abrir o jogo: ${e.message ?? e}. Atualize o Chrome (ou o Android System WebView) e tente de novo.`); show('bar', false); return; }
 	document.body.classList.replace('loading', 'menu'); show('load', false); show('bar', false); show('play', true); show('full', !window.IlhaApp && !!document.documentElement.requestFullscreen); show('keys', matchMedia('(pointer:fine)').matches);
 	const hot = window.claude?.hot; hot?.snapshot?.(() => { store(); return { save }; });
 	setInterval(() => state.playing && !state.paused && store(), 10000); addEventListener('pagehide', store);
-	window.game = { A, Arms, people, exit, callCar, openCars, state, save, vehicles, camera, get player() { return player; }, cam, input, enter, startRace, startDelivery, setTime: S.setTime, spots, renderer, races: W.races, simulate, updateMission, traffic, lamps, props, W, P, S, FX, Post, Mirror, Spray, Rain, groundAt, enterShop: openShop, fps: () => 1000 / avg };
+	window.game = { Studio, A, Arms, people, exit, callCar, openCars, state, save, vehicles, camera, get player() { return player; }, cam, input, enter, startRace, startDelivery, setTime: S.setTime, spots, renderer, races: W.races, simulate, updateMission, traffic, lamps, props, W, P, S, FX, Post, Mirror, Spray, Rain, groundAt, enterShop: openShop, fps: () => 1000 / avg };
 	last = performance.now(); requestAnimationFrame(loop);
 }
 const hotReady = window.claude?.hot?.ready;

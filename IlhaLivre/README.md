@@ -13,13 +13,14 @@ It uses the published [JoltPhysics.js](https://github.com/jrouwe/JoltPhysics.js)
 - `web/js/formula.js`: the open wheel racing car, a single mesh lofted from cross sections, with one material number per part and bones for the wheels.
 - `web/js/rain.js`: 9000 streaks of rain in a box that travels with the camera. Rings on puddles are in `scene.js`, beads on paint in `materials.js`.
 - `web/js/spray.js`: drops and mist from the tyres, animated entirely in the vertex shader. `effects.js`: smoke, dust and skid marks.
-- `tools/cars.js`: generator of the eleven road cars. Bodies are lofted from cross sections, then windows, lamps, grilles, wheel arches and door gaps are cut out of the same surface. `tools/bake_cars.js` reduces them to three levels of detail with meshoptimizer and writes `web/vendor/cars.js`.
+- `tools/cars.js`: generator of the twelve road cars. Bodies are lofted from cross sections, then windows, lamps, grilles, wheel arches and door gaps are cut out of the same surface. `tools/bake_cars.js` reduces them to three levels of detail with meshoptimizer and writes `web/vendor/cars.js`.
 - `web/js/cars.js`: unpacks those cars and puts them on wheels. `kit.js`: joins parts into one geometry with a material per part.
 - `web/js/engines.js`: every sound, synthesised. Engines come from firing order, exhaust pipe lengths, silencer, turbo and gears; there are no recordings. `engines_worker.js` builds them in the background.
 - `web/js/audio.js`: the mixer. Engine loops blended by speed and throttle, tyres per surface, crashes, weather, places, traffic with Doppler, radio.
 - `web/js/hud.js`: the instruments: rev counter with gear and warning lights, tilted map, ring meters, street names and speed limits.
 - `web/js/guns.js`: the nine weapons, their painted finishes and the pictures for the wheel.
 - `web/js/arms.js`: holding, aiming, firing, bullet hits, the weapon wheel and the shooting range.
+- `web/js/studio.js`: the workshop, with its own scene, camera, parts list and prices. `bodykit.js`: shapes flares, splitters, skirts, diffusers, wings and wheels along the measured outlines of any road car. Decals are drawn in the paint shader in `materials.js`.
 - `web/js/people.js`: the velvet characters: the player, the police and the townspeople, on foot and at the wheel.
 - `web/js/main.js`: game loop, missions, garage, maps and menus.
 - `android/`: full screen WebView host that serves `web/` from the APK, so the game works offline.

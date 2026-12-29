@@ -122,4 +122,27 @@ radiance = surroundings(geometryViewDir, geometryNormal, material.roughness) * M
 }
 
 // Lacquered paint: satin colour below, a smooth transparent layer on top
-export const coat = color => pbr(new T.MeshPhysicalMaterial({ color, vertexColors: true, roughness: 0.4, metalness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03 }), 'coat', { wear: true, drops: true, strength: 0.9 });
+// A second colour can be sprayed over it in a pattern (uArt), measured on the car: uSpan is nose, tail, middle of the door, roof
+const ART = `
+	if (uArt > 0.5) {
+		vec3 p = vO; float ax = abs(p.x), k = 0.0, side = step(0.45, abs(vON.x)), u = (p.x > 0.0 ? -1.0 : 1.0) * (p.z - uDoor.x), v = p.y - uDoor.y, t = (uSpan.x - p.z) / (uSpan.x - uSpan.y);
+		if (uArt < 1.5) k = spray(abs(ax - 0.17) - 0.1);
+		else if (uArt < 2.5) {
+			float s = p.z + v * 0.75, back = uDoor.x - 0.62, r = length(vec2(u, v));
+			k = spray(0.54 - ax) * spray(s - back) * spray(abs(fract((s - back) / 0.34) - 0.5) * 0.34 - 0.085 + 0.05 * clamp((back - s) / 1.6, 0.0, 1.0));
+			k = max(k, spray(max(abs(abs(p.x + (p.z - uSpan.x + 0.7) * 0.35) - 0.13) - 0.05, abs(p.z - uSpan.x + 0.72) - 0.34)) * (1.0 - side));
+			float seven = min(max(abs(v - 0.085) - 0.024, abs(u) - 0.07), max(abs(u - 0.02 - (v + 0.01) * 0.32) - 0.026, abs(v + 0.005) - 0.112));
+			k = mix(k, spray(-seven), side * spray(r - 0.2));
+		}
+		else if (uArt < 3.5) k = spray(v + 0.03 + 0.05 * sin((t - 0.2) * 5.0));
+		else if (uArt < 4.5) { float c = texture2D(uWear, vO.zy * 0.31 + 0.2 + vO.x * 0.2).r; k = smoothstep(0.49, 0.5, c); }
+		else if (uArt < 5.5) { vec2 g = side > 0.5 ? p.zy : p.zx; g = mat2(0.707, 0.707, -0.707, 0.707) * g / 0.052; float d = length(fract(g) - 0.5), w = fwidth(g.x) + 0.02; k = 1.0 - smoothstep(-w, w, d - 0.78 * smoothstep(0.38, 0.95, t)); }
+		else { vec2 g = floor(vec2(p.z, v + 0.09) / 0.09); k = side * spray(abs(v) - 0.09) * mod(g.x + g.y, 2.0); }
+		diffuseColor.rgb = mix(diffuseColor.rgb, uInk, k);
+	}`;
+export function coat(color)
+{
+	const m = new T.MeshPhysicalMaterial({ color, vertexColors: true, roughness: 0.4, metalness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03 }), art = m.userData.art = { uArt: { value: 0 }, uInk: { value: new T.Color(0x101214) }, uSpan: { value: new T.Vector2(2, -2) }, uDoor: { value: new T.Vector2() } };
+	m.onBeforeCompile = s => { Object.assign(s.uniforms, art); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uArt; uniform vec3 uInk; uniform vec2 uSpan, uDoor; float spray(float d) { return clamp(0.5 - d / max(fwidth(d), 0.0008), 0.0, 1.0); }').replace('#include <color_fragment>', `#include <color_fragment>${ART}`); };
+	return pbr(m, 'coat', { wear: true, drops: true, strength: 0.9 });
+}

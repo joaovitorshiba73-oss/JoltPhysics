@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Ilha Livre</title>
-<meta name="claude:search" content="Ilha Livre is a 3D open world game in Portuguese set on a tropical Brazilian island. The player walks, swims, rides a motorcycle and drives twelve different cars with real physics, each with its own engine sound: jeep, classic beetle, pickup, supercar, V8 muscle car, sedan, small hatchback, SUV, rally car, van, electric car and formula racer. The characters are round headed velvet figures: the player with a backwards cap and an orange bandana, police officers and townspeople. On foot the player picks one of nine weapons from a weapon wheel, aims, shoots and trains at a shooting range on the beach. The player runs deliveries and races, jumps ramps, finds 30 kites and upgrades vehicles. Set at sunset in the rain on wet roads, with an optional day and night cycle. Touch controls in landscape, plus keyboard and gamepad; sandbox driving adventure, mundo aberto, GTA-like without violence.">
+<meta name="claude:search" content="Ilha Livre is a 3D open world game in Portuguese set on a tropical Brazilian island. The player walks, swims, rides a motorcycle and drives thirteen different cars with real physics, each with its own engine sound: jeep, classic beetle, pickup, supercar, V8 muscle car, sedan, small hatchback, SUV, rally car, van, electric car, rear engined classic coupe and formula racer. In the workshop the car stands in a dark studio, where body kits, fender flares, splitters, wings, wheels, ride height, lamp colours, decals and paint are tried on and bought. The characters are round headed velvet figures: the player with a backwards cap and an orange bandana, police officers and townspeople. On foot the player picks one of nine weapons from a weapon wheel, aims, shoots and trains at a shooting range on the beach. The player runs deliveries and races, jumps ramps, finds 30 kites and upgrades vehicles. Set at sunset in the rain on wet roads, with an optional day and night cycle. Touch controls in landscape, plus keyboard and gamepad; sandbox driving adventure, mundo aberto, GTA-like without violence.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
@@ -81,19 +81,16 @@
 	</div>
 </section>
 
-<section id="shop" class="sheet" hidden>
-	<div class="side">
-		<h2>Oficina</h2><p id="wallet"></p><p id="fixed" hidden>A lataria foi consertada, por conta da casa.</p>
-		<div id="items"></div>
-		<h3>Pintura, R$ 100</h3><div id="paints"></div>
-		<button id="leave" class="main">Voltar para a rua</button>
-	</div>
+<section id="studio" hidden>
+	<header><p id="crumb"></p><strong id="wall"></strong></header>
+	<h2 id="model"></h2><p id="repaired" hidden>A lataria foi consertada, por conta da casa.</p>
+	<footer><div id="cards"></div><div id="progress"><i></i></div><div class="row"><button id="fitIt" class="main"></button><button id="back"></button><button id="hide">Só o carro</button><span id="of"></span></div></footer>
 </section>
 <section id="cars" class="sheet" hidden>
 	<div class="side">
 		<h2>Seus carros</h2><p>Toque em um para ele vir até você.</p>
 		<div id="fleet"></div>
-		<div class="row"><button id="closeCars" class="main">Fechar</button><button id="reset" hidden>Voltar à estrada</button></div>
+		<div class="row"><button id="closeCars" class="main">Fechar</button><button id="tune" hidden>Personalizar</button><button id="reset" hidden>Voltar à estrada</button></div>
 	</div>
 </section>
 <div id="turn"><p>Vire o celular de lado para jogar melhor</p></div>

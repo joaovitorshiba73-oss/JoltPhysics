@@ -135,6 +135,10 @@ const D = {
 		deck: [[2.32, 0.62], [2.24, 0.72], [1.95, 0.82], [1.2, 0.93], [-1.2, 1.0], [-2.1, 1.02], [-2.32, 0.92]], floor: [[2.32, 0.24], [1.7, 0.16], [-1.7, 0.16], [-2.32, 0.34]], plan: [[2.32, 0.72], [1.95, 0.91], [1.4, 0.945], [-1.4, 0.94], [-2.32, 0.82]], crown: 0.07, shoulder: 0.11, round: 0.12, bow: [0.26, 0.16], side: [0.05, 0.06, 0.035],
 		cabin: [[1.52, 0.85], [0.8, 1.2], [0.3, 1.36], [-0.2, 1.4], [-0.9, 1.34], [-1.6, 1.14], [-2.1, 0.96]], cw: [0.8, 0.54], pane: [0.05, 0.03], windows: [[1.28, 0.04], [-0.05, -1.35]], doors: [[1.05, 0.0], [-0.02, -1.02]], flare: 0.02, arch: 0.04, glassRoof: true,
 		wheel: { rim: 0.26, w: 0.24, style: 'blade', color: 0x24272b }, lamps: 'slim', lamp: [[0.44, 0.63], [0.84, 0.69], [0.84, 0.73], [0.46, 0.665]], mouth: [[-0.5, 0.27], [0.5, 0.27], [0.46, 0.34], [-0.46, 0.34]], tailbar: [0.8, 0.86, 0.018], extras: ['skirts'], pipes: [] },
+	marimbondo: {
+		deck: [[2.12, 0.46], [2.06, 0.55], [1.85, 0.64], [1.3, 0.77], [0.9, 0.85], [-0.9, 0.93], [-1.4, 0.92], [-1.85, 0.8], [-2.08, 0.67], [-2.14, 0.56]], floor: [[2.12, 0.24], [1.6, 0.17], [-1.5, 0.17], [-2.14, 0.32]], plan: [[2.12, 0.7], [1.8, 0.84], [1.2, 0.885], [0.3, 0.86], [-0.6, 0.89], [-1.2, 0.93], [-1.8, 0.87], [-2.14, 0.76]], crown: 0.07, shoulder: 0.13, round: 0.09, bow: [0.24, 0.2], side: [0.05, 0.08, 0.03],
+		cabin: [[1.02, 0.84], [0.55, 1.14], [0.22, 1.27], [-0.2, 1.31], [-0.65, 1.25], [-1.2, 1.08], [-1.8, 0.8]], cw: [0.76, 0.52], pane: [0.05, 0.04], windows: [[0.86, -0.3], [-0.38, -0.98]], doors: [[0.72, -0.4]], flare: 0.03, arch: 0.045, humps: [0.14, 0.05],
+		wheel: { rim: 0.225, w: 0.25, style: 'five', color: 0xc4cace }, lamps: 'round', lamp: [0.585, 0.665, 0.1], mouth: [[-0.5, 0.27], [0.5, 0.27], [0.46, 0.37], [-0.46, 0.37]], tailbar: [0.7, 0.645, 0.034], extras: ['lid', 'signals', 'skirts'], pipes: [[0.42, 0.28], [-0.42, 0.28]], pipe: 0.045 },
 };
 export const TYPES = Object.keys(D);
 
@@ -226,7 +230,12 @@ export function carGeometry(type)
 	kit.shell(body).shell(cab);
 	details(type, d, s, kit, { F, B, G, R, arch, sides, deck, floor, plan, sideX, roof, lift, lean, H, CF, CB, c0, c1, lampRound, base });
 	const g = kit.build(); g.translate(0, G, 0);
-	return cache[type] = { full: g, pipes: d.pipes.map(([x, y]) => [x, y + G, B - 0.06]), seat: seatOf(d, G) };
+	// Measures for the body kits of the game: outlines sampled from tail to nose, and the side around every wheel arch
+	const N = 40, r3 = v => Math.round(v * 1e3) / 1e3, sample = f => Array.from({ length: N + 1 }, (_, i) => r3(f(B + (F - B) * i / N))), turn = s.axle.map(a => [1, -1].map(e => Math.asin(clamp((R - floor(a + e * arch)) / (arch + 0.02), 0, 0.9))));
+	const rim = (a, k, r) => Array.from({ length: 29 }, (_, i) => { const q = -turn[k][0] + (Math.PI + turn[k][0] + turn[k][1]) * i / 28; return r3(d.fenders ? s.track / 2 + (r > 0.05 ? -0.02 : 0.155) : sideX(clamp(a + Math.cos(q) * (arch + r), B, F), R + Math.sin(q) * (arch + r))); });
+	let lip = CB; while (roof(lip) < H - 0.1) lip += 0.02;
+	const shape = { F, B, R, H, CB, arch: r3(arch), round: d.round, bow: d.bow, crown: d.crown, hatch: lip < B + 0.75, lip: [r3(lip), r3(roof(lip))], roofW: c1, deck: sample(deck), floor: sample(floor), plan: sample(plan), low: sample(z => sideX(z, floor(z) + 0.09)), turn, arches: s.axle.map((a, k) => [rim(a, k, 0.15), rim(a, k, 0.02)]), wheel: [d.wheel.rim, d.wheel.w] };
+	return cache[type] = { shape, full: g, pipes: d.pipes.map(([x, y]) => [x, y + G, B - 0.06]), seat: seatOf(d, G) };
 }
 const seatOf = (d, G) => { const w = d.windows[0], z = d.bed ? 0.1 : (w[0] + w[1]) / 2 - 0.42 * (w[0] - w[1]) / 1.1; return [Math.min(0.37, d.cw[0] - 0.42), Math.max(...d.cabin.map(p => p[1])) + G - 0.2, z]; };
 
@@ -270,6 +279,8 @@ function details(type, d, s, kit, o)
 	if (has('rollbar')) { kit.tube(CHROME, [[-0.8, 1.1, -1.05], [-0.74, 1.68, -1.02], [-0.6, 1.76, -1.02], [0.6, 1.76, -1.02], [0.74, 1.68, -1.02], [0.8, 1.1, -1.05]], 0.03, 40); for (const m of sides) kit.rod(CHROME, [m * 0.72, 1.62, -1.03], [m * 0.8, 1.14, -1.6], 0.024); }
 	if (d.bed) { const [a, b] = d.bed, L = a - b, z = (a + b) / 2, Y = 0.72; kit.box(BLACK, 1.62, 0.04, L, 0, Y, z).box(BLACK, 0.02, 0.42, L, -0.8, 0.92, z).box(BLACK, 0.02, 0.42, L, 0.8, 0.92, z).box(BLACK, 1.62, 0.42, 0.02, 0, 0.92, a).box(BLACK, 1.62, 0.42, 0.02, 0, 0.92, b); for (let i = 0; i < 9; ++i) kit.box(TRIM, 0.05, 0.02, L - 0.05, (i - 4) * 0.17, Y + 0.025, z); }
 	if (has('cargo')) kit.box(['parts', 0xb98046, 'wood'], 0.55, 0.4, 0.55, -0.42, 0.95, -2.0, 0, 0.1).box(['parts', 0xcf9a5b, 'wood'], 0.5, 0.34, 0.5, 0.38, 0.92, -1.6, 0, -0.15).add(['parts', 0x2a7f9e, 'plastic'], new T.CylinderGeometry(0.17, 0.17, 0.5, 18), place(0.35, 1.0, -2.12));
+	if (has('lid')) { const tilt = z => Math.atan2(deck(z + 0.05) - deck(z - 0.05), 0.1); for (let i = 0; i < 7; ++i) { const z = -1.63 - i * 0.036; kit.box(BLACK, 0.62 - i * 0.012, 0.012, 0.017, 0, Math.max(deck(z), o.roof(z)) + 0.002, z, -tilt(z), 0, 0, 0.004); } }
+	if (has('signals')) for (const m of sides) { const [lx, ly, lr] = d.lamp, lz = lift(m * lx, ly); kit.add(PAINT, new T.SphereGeometry(1, 26, 18), place(m * lx, ly - 0.005, lz - 0.2, 0.05, 0, 0, V(lr * 1.22, lr * 1.2, 0.225))); const x = m * 0.62, z = lift(x, 0.43); kit.box(AMBER, 0.17, 0.06, 0.03, x, 0.44, z + 0.004, 0, m * 0.42, 0, 0.012); }
 	if (has('scoop')) kit.box(DARK, 0.5, 0.09, 0.62, 0, deck(1.35) + 0.015, 1.35, 0.05, 0, 0, 0.04).box(BLACK, 0.42, 0.05, 0.02, 0, deck(1.66) + 0.03, 1.655);
 	if (has('duck')) kit.box(PAINT, 1.6, 0.035, 0.24, 0, deck(-2.2) + 0.045, -2.33, 0.28, 0, 0, 0.016);
 	if (has('vent')) for (const m of sides) for (let i = 0; i < 4; ++i) kit.box(BLACK, 0.2, 0.012, 0.03, m * 0.2, deck(1.35 - i * 0.07) - 0.002, 1.35 - i * 0.07, 0.14, 0, 0, 0.005);
@@ -293,7 +304,7 @@ function squash(pts, h, t) { const c = new T.CatmullRomCurve3(pts), rows = []; f
 // Seats, dashboard, wheel
 function inside(type, d, s, kit, o)
 {
-	const [sx, top, z] = seatOf(d, 0), floorY = o.floor(0) + 0.12, y = Math.max(floorY + 0.2, top - 0.98), W = d.cw[0] - 0.07, seat = type === 'vento' || type === 'cascalho' ? ['parts', 0x7a1f16, 'cloth'] : type === 'faisca' ? ['parts', 0xd9d4c8, 'leather'] : type === 'pulga' ? CLOTH : LEATHER;
+	const [sx, top, z] = seatOf(d, 0), floorY = o.floor(0) + 0.12, y = Math.max(floorY + 0.2, top - 0.98), W = d.cw[0] - 0.07, seat = type === 'vento' || type === 'cascalho' || type === 'marimbondo' ? ['parts', 0x7a1f16, 'cloth'] : type === 'faisca' ? ['parts', 0xd9d4c8, 'leather'] : type === 'pulga' ? CLOTH : LEATHER;
 	const chair = (x, zz, w = 0.46) => kit.box(seat, w, 0.15, 0.5, x, y, zz, -0.1, 0, 0, 0.06).box(seat, w, Math.max(0.35, top - y - 0.2), 0.14, x, y + (top - y - 0.12) / 2, zz - 0.29, -0.2, 0, 0, 0.06).box(seat, 0.24, 0.14, 0.09, x, top - 0.02, zz - 0.4, -0.15, 0, 0, 0.04);
 	for (const x of [-sx, sx]) chair(x, z); const last = d.windows.at(-1)[1]; if (type !== 'vento' && type !== 'cascalho') { for (let q = z - 0.95; q > last + (type === 'perua' ? 0.1 : -0.15) && q > o.CB + 0.45; q -= 0.9) chair(0, q, W * 1.75); }
 	const dz = Math.min(z + 0.86, o.CF - 0.28), dy = Math.min(o.deck(dz) - d.crown + 0.0, top - 0.32); kit.box(BLACK, W * 1.92, 0.16, 0.34, 0, dy, dz, 0.1, 0, 0, 0.05).box(TRIM, 0.34, 0.09, 0.14, sx, dy + 0.09, dz - 0.08, 0, 0, 0, 0.035).box(TRIM, 0.22, 0.3, 0.7, 0, y - 0.02, z + 0.35, 0, 0, 0, 0.05).box(['head', 0xffffff, 'glazing'], 0.13, 0.012, 0.012, sx, dy + 0.085, dz - 0.153, 0, 0, 0, 0.004);

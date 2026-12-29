@@ -5,6 +5,7 @@ import * as M from './models.js';
 import * as X from './textures.js';
 import * as Town from './town.js';
 import { mirror, pbr } from './materials.js';
+import { lampMats } from './cars.js';
 
 const { N, CELL, HALF, heights, clamp, lerp, smooth, heightAt } = W;
 export const scene = new T.Scene();
@@ -353,7 +354,7 @@ export function setTime(hour)
 	scene.environmentIntensity = lerp(A[5], B[5], t); env.lights = u.uLights.value = 1 - smooth(0.2, 0.36, y);		// Lamps go on before the sun is down
 	scene.fog.color.copy(u.uHorizon.value);
 	const L = env.lights; Town.facadeMats.forEach(m => m.emissiveIntensity = L * 2.1); Town.signMats.forEach(m => m.emissiveIntensity = 0.2 + L * 1.5); M.lampMat.emissiveIntensity = L * 9; M.bulbMat.emissiveIntensity = L * 5; glow.material.opacity = 0.12 * L + 0.2 * env.night; glow.visible = L > 0.02;
-	M.headMat.emissiveIntensity = 0.15 + L * 8; M.tailMat.emissiveIntensity = 0.15 + L * 3.5;
+	M.headMat.emissiveIntensity = 0.15 + L * 8; lampMats.forEach(m => m.emissiveIntensity = 0.3 + L * 2.6); M.tailMat.emissiveIntensity = 0.15 + L * 3.5;
 	beam.children.forEach(m => m.material.opacity = env.night * 0.13); beam.visible = env.night > 0.02;
 }
 
