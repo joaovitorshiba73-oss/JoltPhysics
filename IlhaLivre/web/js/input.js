@@ -3,9 +3,11 @@ export const input = { x: 0, y: 0, lookX: 0, lookY: 0, gas: 0, brake: 0, hand: 0
 const keys = new Set(), touch = { x: 0, y: 0, gas: 0, brake: 0, hand: 0, nitro: 0, horn: 0, jump: 0, fire: 0, side: 0 }, mouse = { fire: 0, aim: 0 };
 const $ = id => document.getElementById(id);
 export const settings = { sens: 1, arrows: false, armed: false, zoom: 1 };
-let padPrev = [], turn = 0;
+let padPrev = [], turn = 0, still = 0;
 
 const look = (dx, dy, k = 1) => { input.lookX += dx * 0.0052 * settings.sens * k * settings.zoom; input.lookY += dy * 0.004 * settings.sens * k * settings.zoom; };
+
+let running = false; const run = on => { if (running !== on) { running = on; $('run').classList.toggle('on', on); document.body.classList.toggle('fast', on); } };
 
 export function initInput(surface)
 {
@@ -57,16 +59,17 @@ export function poll(dt)
 	const k = (...c) => c.some(x => keys.has(x)) ? 1 : 0;
 	const go = touch.side ? 3.4 : 7; turn += Math.max(-go * dt, Math.min(go * dt, touch.side - turn));		// Full lock takes a moment, so a short tap is a small correction
 	let x = touch.x + turn + k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), y = touch.y + k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown');
-	let gas = touch.gas || k('KeyW', 'ArrowUp'), brake = touch.brake || k('KeyS', 'ArrowDown'), hand = touch.hand || k('Space'), nitro = touch.nitro || k('ShiftLeft'), horn = touch.horn || k('KeyH'), run = k('ShiftLeft'), fire = touch.fire || mouse.fire, aim = mouse.aim;
+	let gas = touch.gas || k('KeyW', 'ArrowUp'), brake = touch.brake || k('KeyS', 'ArrowDown'), hand = touch.hand || k('Space'), nitro = touch.nitro || k('ShiftLeft'), horn = touch.horn || k('KeyH'), dash = running ? 1 : k('ShiftLeft'), fire = touch.fire || mouse.fire, aim = mouse.aim;
+	if (input.pressed.delete('run')) run(!running); if (running && Math.hypot(x, y) < 0.3) { if ((still += dt) > 1.5) run(false); } else still = 0;		// Standing still ends the run
 	const g = [...(navigator.getGamepads?.() ?? [])].find(Boolean);
 	if (g)
 	{
 		const d = v => Math.abs(v) < 0.14 ? 0 : v, b = i => g.buttons[i]?.value ?? 0;
 		x += d(g.axes[0] ?? 0); y -= d(g.axes[1] ?? 0); input.lookX += d(g.axes[2] ?? 0) * dt * 3 * settings.sens; input.lookY += d(g.axes[3] ?? 0) * dt * 2 * settings.sens;
-		gas = Math.max(gas, b(7)); brake = Math.max(brake, b(6)); hand = Math.max(hand, b(1)); nitro = Math.max(nitro, b(5)); horn = Math.max(horn, b(10)); run = Math.max(run, b(5)); fire = Math.max(fire, b(7)); aim = Math.max(aim, b(6));
+		gas = Math.max(gas, b(7)); brake = Math.max(brake, b(6)); hand = Math.max(hand, b(1)); nitro = Math.max(nitro, b(5)); horn = Math.max(horn, b(10)); dash = Math.max(dash, b(5)); fire = Math.max(fire, b(7)); aim = Math.max(aim, b(6));
 		const M = { 0: 'jump', 2: 'action', 3: 'car', 8: 'map', 9: 'pause', 12: 'call', 14: 'wheel', 1: 'reload' };
 		for (const i in M) { if (b(i) > 0.5 && !padPrev[i]) input.pressed.add(M[i]); padPrev[i] = b(i) > 0.5; }
 	}
 	const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
-	Object.assign(input, { x, y, gas, brake, hand, nitro, horn, run, fire, aim });
+	Object.assign(input, { x, y, gas, brake, hand, nitro, horn, run: dash, fire, aim });
 }

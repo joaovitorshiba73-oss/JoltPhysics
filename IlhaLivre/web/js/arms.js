@@ -31,7 +31,7 @@ export function init(game)
 	shells = new T.InstancedMesh(new Builder().as('brass').cyl(0.006, 0.006, 0.034, 0, 0, 0, 0xd9a441, 8).build(), propMat, shellState.length); shells.frustumCulled = false; G.scene.add(shells); hideAll(shells);
 	const hc = document.createElement('canvas'); hc.width = hc.height = 64; const h = hc.getContext('2d'), hg = h.createRadialGradient(32, 32, 3, 32, 32, 30); hg.addColorStop(0, '#050505'); hg.addColorStop(0.24, '#0b0b0b'); hg.addColorStop(0.34, '#8d8a84cc'); hg.addColorStop(0.55, '#2a282566'); hg.addColorStop(1, '#0000'); h.fillStyle = hg; h.fillRect(0, 0, 64, 64);
 	const hm = new T.MeshStandardMaterial({ map: new T.CanvasTexture(hc), transparent: true, depthWrite: false, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), pg = new T.PlaneGeometry(0.11, 0.11); holes = new T.InstancedMesh(pg, hm, 90); holes.frustumCulled = false; hideAll(holes); G.scene.add(holes); for (let i = 0; i < 18; ++i) loose.push(new T.Mesh(pg, hm));
-	buildRange(); buildWheel(); equip(GUNS[G.save.gun] ? G.save.gun : 'mao', true);
+	buildHands(); buildRange(); buildWheel(); equip(GUNS[G.save.gun] ? G.save.gun : 'mao', true);
 }
 function hideAll(m) { m1.makeScale(0, 0, 0); for (let i = 0; i < m.count; ++i) m.setMatrixAt(i, m1); m.instanceMatrix.needsUpdate = true; }
 
@@ -47,7 +47,7 @@ function hud()
 // ---- Every frame ------------------------------------------------------------------------------
 export function update(dt)
 {
-	const on = armed(), g = GUNS[held], press = input.pressed; settings.armed = on; cool = Math.max(0, cool - dt); ready = Math.max(0, ready - dt); kick *= Math.exp(-dt * 11); bloom *= Math.exp(-dt * 5); flashT -= dt; if (flash) flash.visible = flashT > 0;
+	const on = armed(), g = GUNS[held], press = input.pressed; settings.armed = on && !G.state.wheel; if (G.state.wheel) input.fire = input.aim = 0; cool = Math.max(0, cool - dt); ready = Math.max(0, ready - dt); kick *= Math.exp(-dt * 11); bloom *= Math.exp(-dt * 5); flashT -= dt; if (flash) flash.visible = flashT > 0;
 	if (press.delete('aim') && on) { aimOn = !aimOn; hud(); } if (!on) { aimOn = false; if (gun) $('aim').classList.remove('on'); }
 	const want = on && (aimOn || input.aim) && reload <= 0; aimT += ((want ? 1 : 0) - aimT) * (1 - Math.exp(-dt * 13)); if (aimT < 0.01) aimT = 0; settings.zoom = 1 - 0.75 * aimT * (on ? 1 - g.zoom / 62 : 0);
 	if (press.delete('reload') && on) startReload();
@@ -77,17 +77,28 @@ function reach(arm, i, to)
 	const { upper: L1, lower: L2 } = G.hero.rig, v = to.clone().sub(arm.position), d = clamp(v.length(), 0.12, L1 + L2 - 0.004), bend = Math.PI - Math.acos(clamp((L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2), -1, 1)); arm.low.rotation.x = -bend; const hand = twist.set(0, -L1 - L2 * Math.cos(bend), L2 * Math.sin(bend)).clone();
 	basis(m1, hand, V(0, -1, 0).multiplyScalar(L1)); basis(m2, v, POLE[i]); arm.quaternion.setFromRotationMatrix(m2.multiply(m1.transpose()));
 }
+// Hands around the weapon, in the frame of the weapon: x along the barrel, z to the right
+let fist, cup, wrap; const WRIST = { fist: V(-0.088, -0.05, 0.016), cup: V(-0.03, -0.062, -0.04), wrap: V(-0.082, -0.056, -0.05) };
+function buildHands()
+{
+	const SKIN = 0xecbf96, finger = (b, r, ...p) => { b.add(new T.TubeGeometry(new T.CatmullRomCurve3(p.map(q => V(...q))), 14, r, 8), SKIN); for (const q of [p[0], p[p.length - 1]]) b.add(new T.SphereGeometry(r, 10, 8).translate(...q), SKIN); }, lump = (b, p, r) => b.add(new T.SphereGeometry(1, 18, 12).scale(...r).translate(...p), SKIN), make = fn => { const b = new Builder().as('velvet'); fn(b); const m = mesh(b.build()); carrier.add(m); return m; };
+	const grip = (b, o, z) => { lump(b, [-0.05, -0.03, 0.012 * z], [0.03, 0.05, 0.034]); lump(b, [-0.072, -0.042, 0.016 * z], [0.036, 0.044, 0.036]); for (let i = 0; i < 3; ++i) { const y = -0.014 - i * 0.0245, x = -i * 0.007; finger(b, 0.0135, [-0.045 + x, y, (0.03 + o) * z], [-0.004 + x, y, (0.036 + o) * z], [0.032 + o + x, y, 0.017 * z], [0.032 + o + x, y, -0.014 * z], [0.004 + x, y, -(0.033 + o) * z]); } };
+	fist = make(b => { grip(b, 0, 1); finger(b, 0.0125, [-0.04, 0.012, 0.03], [0.008, 0.02, 0.033], [0.044, 0.021, 0.026], [0.054, 0.014, 0.008]); finger(b, 0.0145, [-0.05, 0.006, 0.026], [-0.058, 0.026, 0.002], [-0.034, 0.03, -0.027], [0, 0.024, -0.031]); });
+	wrap = make(b => { grip(b, 0.016, -1); finger(b, 0.0145, [-0.05, 0, -0.03], [-0.03, 0.02, -0.044], [0.015, 0.03, -0.034]); });
+	cup = make(b => { lump(b, [-0.004, -0.026, -0.006], [0.054, 0.024, 0.038]); lump(b, [-0.02, -0.044, -0.026], [0.042, 0.034, 0.036]); for (let i = 0; i < 4; ++i) { const x = -0.034 + i * 0.0245; finger(b, 0.0135, [x, -0.028, 0], [x, -0.022, 0.028], [x + 0.002, 0.004, 0.038], [x + 0.004, 0.03, 0.033]); } finger(b, 0.0145, [-0.03, -0.024, -0.028], [-0.012, 0, -0.04], [0.012, 0.026, -0.034]); });
+}
 let up = 0;
+export const still = on => { ready = on ? 9 : 0; aimT = on ? 1 : 0; };		// For looking at a pose
 export function pose(dt, cam, speed)
 {
-	carrier.visible = armed() && !!gun; if (!carrier.visible) return; const g = GUNS[held], { torso, head, arms, body, x: wide, y: tall } = G.hero.rig, high = steady() || reload > 0; up += ((high ? 1 : 0) - up) * (1 - Math.exp(-dt * 12)); const u = up * up * (3 - 2 * up), pitch = clamp(cam.pitch - 0.1, -1, 0.9), a = (g.pistol ? -0.12 : -0.9) * u - 0.2 * (1 - u); body.rotation.x *= 1 - u;
+	carrier.visible = armed() && !!gun; for (const l of G.hero.rig.arms) l.foot.visible = !carrier.visible; if (!carrier.visible) return; const g = GUNS[held], { torso, head, arms, body, x: wide, y: tall } = G.hero.rig, high = steady() || reload > 0; up += ((high ? 1 : 0) - up) * (1 - Math.exp(-dt * 12)); const u = up * up * (3 - 2 * up), pitch = clamp(cam.pitch - 0.1, -1, 0.9), a = (g.pistol ? -0.12 : -0.9) * u - 0.2 * (1 - u); body.rotation.x *= 1 - u;
 	torso.rotation.y = a; arms.forEach((l, i) => { const x = i ? wide : -wide; l.position.set(x * Math.cos(a), tall, -x * Math.sin(a)); });
 	// Aimed: along the view. Lowered: across the chest, or beside the leg for a pistol
 	const r = reload > 0 ? 1 - reload / g.reload : 0, tilt = reload > 0 ? Math.sin(Math.min(1, r * 1.05) * Math.PI) : 0, bob = Math.sin(performance.now() / 900) * 0.004 * u + Math.min(1, speed / 6) * Math.sin(performance.now() / 95) * 0.008;
-	const hi = g.pistol ? t1.set(-0.1, 1.07, 0.34) : t1.set(-0.26, 1.05, 0.25), lo = g.pistol ? V(-0.27, 0.74, 0.18) : V(-0.15, 0.86, 0.26), at = lo.lerp(hi, u); at.y += bob - Math.sin(pitch) * 0.12 * u; at.z -= kick * 0.012; carrier.position.copy(at);
-	const y = (g.pistol ? -0.1 : 0.72) * (1 - u) + tilt * 0.35, p = (g.pistol ? 1.05 : 0.5) * (1 - u) + pitch * u - kick * rad * 1.6 - tilt * 0.28; carrier.rotation.set(0, 0, 0); carrier.quaternion.setFromEuler(new T.Euler(p, y, -tilt * 0.45, 'YXZ')).multiply(q1.setFromAxisAngle(t2.set(0, 1, 0), -Math.PI / 2)); carrier.scale.setScalar(g.pistol ? 1.3 : 0.98); carrier.updateMatrix();
-	const grip = V(-0.025, -0.06, 0).applyMatrix4(carrier.matrix), out = r > 0.16 && r < 0.6; gun.clip.position.y = out ? -Math.sin((r - 0.16) / 0.44 * Math.PI) * 0.26 : 0; gun.clip.visible = !(r > 0.32 && r < 0.42); const left = (reload > 0 && r < 0.68 ? gun.magAt.clone().add(gun.clip.position) : g.pistol ? gun.fore.clone() : gun.fore.clone().multiplyScalar(0.72).setY(gun.fore.y - 0.045)).applyMatrix4(carrier.matrix);
-	reach(arms[0], 0, grip); if (g.pistol && u < 0.5) { arms[1].rotation.set(-0.1 * speed * 0.3, 0, 0.3); } else reach(arms[1], 1, left); head.rotation.x = pitch * 0.6 * u;
+	const hi = g.pistol ? t1.set(-0.1, 1.06, 0.37) : t1.set(-0.235, 1.035, 0.25), lo = g.pistol ? V(-0.27, 0.74, 0.18) : V(-0.15, 0.86, 0.26), at = lo.lerp(hi, u); at.y += bob - Math.sin(pitch) * 0.12 * u; at.z -= kick * 0.012; carrier.position.copy(at);
+	const y = (g.pistol ? -0.1 : 0.72) * (1 - u) + tilt * 0.35, p = (g.pistol ? 1.05 : 0.5) * (1 - u) + pitch * u - kick * rad * 1.6 - tilt * 0.28; carrier.rotation.set(0, 0, 0); carrier.quaternion.setFromEuler(new T.Euler(p, y, -tilt * 0.45, 'YXZ')).multiply(q1.setFromAxisAngle(t2.set(0, 1, 0), -Math.PI / 2)); carrier.scale.setScalar(g.pistol ? 1.32 : 1.12); carrier.updateMatrix();
+	const out = r > 0.16 && r < 0.6; gun.clip.position.y = out ? -Math.sin((r - 0.16) / 0.44 * Math.PI) * 0.26 : 0; gun.clip.visible = !(r > 0.32 && r < 0.42); const swap = reload > 0 && r < 0.68, both = g.pistol && !swap; wrap.visible = both && u >= 0.5; cup.visible = !both; cup.position.copy(swap ? t1.copy(gun.magAt).add(gun.clip.position) : t1.copy(gun.fore).setX(Math.min(gun.fore.x, 0.175))); const grip = WRIST.fist.clone().applyMatrix4(carrier.matrix), left = (both ? WRIST.wrap.clone() : WRIST.cup.clone().add(cup.position)).applyMatrix4(carrier.matrix);
+	reach(arms[0], 0, grip); if (g.pistol && u < 0.5) { arms[1].foot.visible = true; } else reach(arms[1], 1, left); head.rotation.x = pitch * 0.6 * u;
 }
 export function lower() { G.hero.rig.head.rotation.x = 0; }
 
@@ -149,7 +160,7 @@ function buildWheel()
 		const m = s * Math.PI / 4, a = m - Math.PI / 8 + 0.012, b = m + Math.PI / 8 - 0.012, g = el(svg, 'g', { class: 'slot', role: 'button', tabindex: 0 }); el(g, 'path', { d: `M${at(238, a)}A238 238 0 0 1 ${at(238, b)}L${at(140, b)}A140 140 0 0 0 ${at(140, a)}Z` }); const [x, y] = at(189, m).split(' ').map(Number); const img = el(g, 'image', { x: x - 66, y: y - 36, width: 132, height: 55 }), t = el(g, 'text', { x, y: y + 34 });
 		slots.push({ g, img, t }); g.addEventListener('click', () => { const again = G.save.gun === chosen(s); if (!again) equip(chosen(s)); drawWheel(); if (inSlot(s).length < 2 || again) closeWheel(); }); g.addEventListener('keydown', e => { if (e.key === 'Enter') g.dispatchEvent(new Event('click')); });
 	}
-	$('prev').onclick = () => cycle(-1); $('next').onclick = () => cycle(1); $('useGun').onclick = closeWheel; $('wheel').addEventListener('click', e => { if (e.target === $('wheel')) closeWheel(); });
+	bindButton(); $('prev').onclick = () => cycle(-1); $('next').onclick = () => cycle(1); $('useGun').onclick = closeWheel; $('wheel').addEventListener('click', e => { if (e.target === $('wheel')) closeWheel(); });
 }
 function cycle(n) { const l = inSlot(GUNS[held].slot); equip(l[(l.indexOf(held) + n + l.length) % l.length]); drawWheel(); }
 function drawWheel()
@@ -157,6 +168,15 @@ function drawWheel()
 	const g = GUNS[held], l = inSlot(g.slot); slots.forEach((o, s) => { const id = chosen(s); o.img.setAttribute('href', pictures[id]); o.g.setAttribute('aria-label', GUNS[id].name); o.g.classList.toggle('on', g.slot === s); const a = id === 'mao' ? null : ammo(id); o.t.textContent = a ? `${a[1]} / ${a[0]}` : ''; });
 	text('gunName', g.name); text('gunAbout', g.about); $('prev').style.visibility = $('next').style.visibility = l.length > 1 ? '' : 'hidden'; text('gunCount', l.length > 1 ? `${l.indexOf(held) + 1} / ${l.length}` : '');
 }
-export function openWheel() { if (G.state.car) return; document.exitPointerLock?.(); G.state.paused = true; drawWheel(); show('wheel', true); show('hud', false); A.sfx.tap(); }
-export function closeWheel() { show('wheel', false); show('hud', true); G.state.paused = false; input.pressed.clear(); }
+export function openWheel() { if (G.state.car) return; document.exitPointerLock?.(); G.state.wheel = true; drawWheel(); show('wheel', true); $('hud').classList.add('away'); A.sfx.tap(); }
+export function closeWheel() { show('wheel', false); $('hud').classList.remove('away'); G.state.wheel = false; over = null; input.pressed.clear(); }
+// The button opens the wheel at once. The finger may slide on to a weapon and let go there, or lift and tap one.
+let finger = null, over = null;
+function bindButton()
+{
+	const b = $('weapon'), under = e => { const s = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('.slot'), i = slots.findIndex(o => o.g === s); return i < 0 ? null : i; };
+	b.addEventListener('pointerdown', e => { finger = e.pointerId; openWheel(); e.preventDefault(); }); b.addEventListener('click', e => { if (e.detail === 0) openWheel(); });
+	document.addEventListener('pointermove', e => { if (e.pointerId !== finger) return; const i = under(e); if (i === over) return; over = i; slots.forEach((o, k) => o.g.classList.toggle('over', k === i)); if (i !== null) { equip(chosen(i)); drawWheel(); } });
+	const up = e => { if (e.pointerId !== finger) return; finger = null; slots.forEach(o => o.g.classList.remove('over')); if (over !== null) closeWheel(); }; document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
+}
 export function paint(renderer) { pictures = icons(renderer); pictures.mao = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 132 55"><g fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" transform="translate(42 4)"><path d="M8 26V13a4.500 4.500 0 0 1 9 0V9a4.500 4.500 0 0 1 9 0v1a4.500 4.500 0 0 1 9 0v3a4.200 4.200 0 0 1 8 1v16c0 9-6 15-16 15S12 42 9 35L4 28a4 4 0 0 1 6-5l7 6"/><path d="M17 12v10M26 11v11M35 13v9"/></g></svg>'); hud(); }

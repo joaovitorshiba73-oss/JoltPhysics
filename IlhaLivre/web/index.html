@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Ilha Livre</title>
-<meta name="claude:search" content="Ilha Livre is a 3D open world game in Portuguese set on a tropical Brazilian island. The player walks, swims, rides a motorcycle and drives fourteen different cars with real physics, each with its own engine sound: jeep, classic beetle, pickup, supercar, V8 muscle car, sedan, small hatchback, SUV, rally car, van, electric car, rear engined classic coupe, V12 roadster and formula racer. In the workshop the car stands in a dark studio, where body kits, fender flares, splitters, wings, wheels, ride height, lamp colours, decals and paint are tried on and bought. Every car has a data sheet in a bright hangar. The characters are round headed velvet figures: the player with a backwards cap and an orange bandana, police officers and townspeople. On foot the player picks one of nine weapons from a weapon wheel, aims, shoots and trains at a shooting range on the beach. The player runs deliveries and races, jumps ramps, finds 30 kites and upgrades vehicles. Set at sunset in the rain on wet roads, with an optional day and night cycle. Touch controls in landscape, plus keyboard and gamepad; sandbox driving adventure, mundo aberto, GTA-like without violence.">
+<meta name="claude:search" content="Ilha Livre is a 3D open world game in Portuguese set on a tropical Brazilian island. The player walks, swims, rides a motorcycle and drives fourteen different cars with real physics, each with its own engine sound: jeep, classic beetle, pickup, supercar, V8 muscle car, sedan, small hatchback, SUV, rally car, van, electric car, rear engined classic coupe, V12 roadster and formula racer. In the workshop the car stands in a dark studio, where body kits, fender flares, splitters, wings, wheels, ride height, lamp colours, decals and paint are tried on and bought. Every car has a data sheet in a bright hangar, and the garage shows them one by one on a dark mirror in front of a sun in the colour of the car. The characters are round headed velvet figures: the player with a backwards cap and an orange bandana, police officers and sixteen different townspeople. The map fills the screen and can be moved and zoomed. On foot the player picks one of nine weapons from a weapon wheel, aims, shoots and trains at a shooting range on the beach. The player runs deliveries and races, jumps ramps, finds 30 kites and upgrades vehicles. Set at sunset in the rain on wet roads, with an optional day and night cycle. Touch controls in landscape, plus keyboard and gamepad; sandbox driving adventure, mundo aberto, GTA-like without violence.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
@@ -25,19 +25,19 @@
 		<button data-press="call" aria-label="Escolher carro" title="Escolher carro"><svg viewBox="0 0 24 24"><path d="M4 16v-4l2-5h12l2 5v4M4 12h16M4 16h16v3h-3v-3M4 16v3h3v-3"/></svg></button>
 		<button data-press="pause" aria-label="Pausar" title="Pausar"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
 	</div>
-	<button id="weapon" data-press="wheel" aria-label="Escolher arma"><img alt=""><span><b id="ammo"></b> <i id="spare"></i></span></button>
+	<button id="weapon" aria-label="Escolher arma"><img alt=""><span><b id="ammo"></b> <i id="spare"></i></span></button>
 	<div id="sight"><i></i><i></i><i></i><i></i><u></u></div>
 	<div id="speed" hidden><svg id="dash" viewBox="0 0 400 90" role="img" aria-label="Painel do carro"></svg></div>
-	<div id="stick"><div id="knob"></div></div>
+	<div id="stick"><svg viewBox="0 0 132 132"><path d="M58 17l8-8 8 8M58 115l8 8 8-8M17 58l-8 8 8 8M115 58l8 8-8 8"/></svg><div id="knob"></div></div>
 	<button id="action" class="pill" data-press="action" hidden></button>
-	<div class="pad foot">
-		<button data-press="car" id="enter" hidden>Entrar</button>
-		<button data-press="reload" id="reload" hidden>Recarregar</button>
-		<button data-press="aim" id="aim" hidden>Mirar</button>
-		<i></i>
-		<button data-hold="jump" class="big">Pular</button>
-		<button data-hold="fire" id="fire" class="big gas" hidden>Atirar</button>
+	<div class="foot" id="hands">
+		<button data-hold="fire" id="fire" aria-label="Atirar" title="Atirar" hidden><svg viewBox="0 0 24 24"><path d="M5 21v-9c0-4 1-6 2.500-8C9 6 10 8 10 12v9zM14 21v-9c0-4 1-6 2.500-8C18 6 19 8 19 12v9zM5 17h5M14 17h5"/></svg></button>
+		<button data-hold="jump" id="jump" aria-label="Pular" title="Pular"><svg viewBox="0 0 24 24"><path d="M5 12l7-7 7 7M5 19l7-7 7 7"/></svg></button>
+		<button data-press="run" id="run" aria-label="Correr" title="Correr"><svg viewBox="0 0 24 24"><path d="M14.500 5.500a1.800 1.800 0 1 0 .1 0M6 9.500l4-2 3.500 1.500-2.500 5 3.500 2.500-1 5M11 14l-2 3.500H5M13.500 9l2 3h3.500"/></svg></button>
+		<button data-press="aim" id="aim" aria-label="Mirar" title="Mirar" hidden><svg viewBox="0 0 24 24"><path d="M12 5a7 7 0 1 0 .1 0M12 2v6M12 16v6M2 12h6M16 12h6"/></svg></button>
+		<button data-press="reload" id="reload" aria-label="Recarregar" title="Recarregar" hidden><svg viewBox="0 0 24 24"><path d="M19.500 9A8.300 8.300 0 1 0 20 14M20 4v5h-5M10 16v-5c0-2 .8-3 2-4 1.200 1 2 2 2 4v5z"/></svg></button>
 	</div>
+	<button data-press="car" id="enter" class="foot" hidden><svg viewBox="0 0 24 24"><path d="M4 16v-4l2-5h12l2 5v4M4 12h16M4 16h16v3h-3v-3M4 16v3h3v-3"/></svg><span>Entrar</span></button>
 	<div class="drive" id="steer" role="group" aria-label="Direção"><button data-side="left" aria-label="Virar à esquerda"><svg viewBox="0 0 24 24"><path d="M12 6l-6 6 6 6M18 6l-6 6 6 6"/></svg></button><button data-side="right" aria-label="Virar à direita"><svg viewBox="0 0 24 24"><path d="M6 6l6 6-6 6M12 6l6 6-6 6"/></svg></button></div>
 	<div class="drive" id="small"><button data-press="car" aria-label="Sair do carro" title="Sair do carro"><svg viewBox="0 0 24 24"><path d="M13 4H5v16h8M10 12h11M17 8l4 4-4 4"/></svg></button><button data-hold="horn" aria-label="Buzina" title="Buzina"><svg viewBox="0 0 24 24"><path d="M3 10v4h4l7 5V5l-7 5zM17.5 9a4 4 0 0 1 0 6M20 6.5a8 8 0 0 1 0 11"/></svg></button></div>
 	<div class="drive" id="column">
@@ -56,29 +56,27 @@
 </div>
 
 <section id="title">
-	<h1>Ilha Livre</h1>
+	<h1>Ilha<br>Livre</h1>
 	<p id="load">Carregando a física</p>
 	<div id="bar"><i></i></div>
-	<div class="row"><button id="play" class="main" hidden>Jogar</button><button id="full" hidden>Tela cheia</button></div>
-	<p id="keys" hidden>No teclado: WASD anda e dirige, espaço pula ou freia, F entra no carro, C escolhe o carro, H buzina, E aciona, M abre o mapa. Q abre as armas, mouse atira e mira, R recarrega.</p>
+	<nav><button id="play" hidden><b>Jogar</b><span id="resumeNote"></span></button><button id="options" hidden>Ajustes</button><button id="full" hidden>Tela cheia</button></nav>
+	<p id="keys" hidden>WASD anda e dirige, espaço pula ou freia, F entra no carro, C abre a garagem, H buzina, E aciona, M abre o mapa, Q abre as armas, mouse atira e mira, R recarrega.</p>
 </section>
 
-<section id="pause" class="sheet" hidden>
-	<div class="map"><canvas id="bigmap" width="1024" height="1024"></canvas><p>Toque no mapa para marcar um destino</p></div>
-	<div class="side">
-		<h2>Pausa</h2>
-		<div class="row"><button id="resume" class="main">Continuar</button><button id="unstuck">Voltar à estrada</button></div>
-		<dl id="stats"></dl>
-		<h3>Ajustes</h3>
-		<label for="gfx">Gráficos <select id="gfx"><option value="0">Leve, sem efeitos</option><option value="1">Equilibrado</option><option value="2">Alto</option></select></label>
-		<label for="clock">Hora do dia <select id="clock"><option value="0">Sempre pôr do sol</option><option value="1">Dia e noite passam</option></select></label>
-		<label for="rain">Tempo <select id="rain"><option value="1">Chovendo</option><option value="0">Parou de chover</option></select></label>
-		<label for="fps">Quadros <select id="fps"><option value="1">Máximo da tela (até 144 Hz)</option><option value="2">Metade, economiza bateria</option></select></label>
-		<label for="steering">Direção <select id="steering"><option value="0">Setas na tela</option><option value="1">Manche</option></select></label>
-		<label for="sens">Câmera <input id="sens" type="range" min="0.4" max="2" step="0.1"></label>
-		<label for="snd">Som <input id="snd" type="checkbox"></label>
-		<label for="radio">Rádio do veículo <input id="radio" type="checkbox"></label>
-	</div>
+<section id="pause" hidden>
+	<header><nav role="tablist"><button role="tab" data-tab="map">Mapa</button><button role="tab" data-tab="progress">Progresso</button><button role="tab" data-tab="settings">Ajustes</button></nav><button id="fullPause" class="round" aria-label="Tela cheia" title="Tela cheia"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button><button id="resume">Continuar</button></header>
+	<div data-page="map"><canvas id="bigmap" aria-label="Mapa da ilha"></canvas><p id="mapNote"></p><div class="tools"><button id="mapIn" class="round" aria-label="Aproximar"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><button id="mapOut" class="round" aria-label="Afastar"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button><button id="mapMe" class="round" aria-label="Onde eu estou"><svg viewBox="0 0 24 24"><path d="M12 3l7 18-7-4-7 4z"/></svg></button></div><button id="unstuck">Voltar à estrada</button></div>
+	<div data-page="progress" hidden><div id="stats"></div></div>
+	<div data-page="settings" hidden><div id="settings">
+		<label for="gfx"><span>Gráficos</span><select id="gfx"><option value="0">Leve</option><option value="1">Equilibrado</option><option value="2">Alto</option></select></label>
+		<label for="hours"><span>Hora do dia</span><select id="hours"><option value="0">Pôr do sol</option><option value="1">Dia e noite</option></select></label>
+		<label for="rain"><span>Tempo</span><select id="rain"><option value="1">Chuva</option><option value="0">Seco</option></select></label>
+		<label for="fps"><span>Quadros</span><select id="fps"><option value="1">Máximo, até 144</option><option value="2">Metade</option></select></label>
+		<label for="steering"><span>Direção</span><select id="steering"><option value="0">Setas</option><option value="1">Manche</option></select></label>
+		<label for="sens"><span>Câmera</span><input id="sens" type="range" min="0.4" max="2" step="0.1"></label>
+		<label for="snd"><span>Som</span><input id="snd" type="checkbox"></label>
+		<label for="radio"><span>Rádio do veículo</span><input id="radio" type="checkbox"></label>
+	</div></div>
 </section>
 
 <section id="studio" hidden>
@@ -86,12 +84,12 @@
 	<h2 id="model"></h2><p id="repaired" hidden>A lataria foi consertada, por conta da casa.</p>
 	<footer><div id="cards"></div><div id="progress"><i></i></div><div id="bars"></div><div class="row"><button id="fitIt" class="main"></button><button id="bring" class="main">Trazer este carro</button><button id="tuneThis" class="main">Personalizar</button><button id="prev" aria-label="Carro anterior">Anterior</button><button id="next" aria-label="Próximo carro">Próximo</button><button id="back">Voltar</button><button id="data">Ficha</button><button id="hide">Só o carro</button><span id="of"></span></div></footer>
 </section>
-<section id="cars" class="sheet" hidden>
-	<div class="side">
-		<h2>Seus carros</h2><p>Toque em um para ver a ficha e trazer ele até você.</p>
-		<div id="fleet"></div>
-		<div class="row"><button id="closeCars" class="main">Fechar</button><button id="tune" hidden>Personalizar</button><button id="reset" hidden>Voltar à estrada</button></div>
-	</div>
+<section id="garage" hidden>
+	<header><b>Garagem</b><span id="carCount"></span><button id="closeCars" class="round" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
+	<button id="carPrev" class="round" aria-label="Carro anterior"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button id="carNext" class="round" aria-label="Próximo carro"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+	<div class="info"><h2 id="carName"></h2><p id="carAbout"></p><div id="carFacts"></div></div><div id="carMeters"></div>
+	<div class="go"><button id="sheetIt">Ficha</button><button id="tuneIt">Personalizar</button><button id="driveIt"></button></div>
+	<div id="thumbs"></div>
 </section>
 <div id="turn"><p>Vire o celular de lado para jogar melhor</p></div>
 <script type="module" src="js/main.js"></script>

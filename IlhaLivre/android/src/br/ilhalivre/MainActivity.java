@@ -52,6 +52,10 @@ public class MainActivity extends Activity
 			@Override public boolean shouldOverrideUrlLoading(WebView inView, String inURL) { return !inURL.startsWith(ORIGIN); }
 		});
 		setContentView(mView);
+		getWindow().getDecorView().setOnSystemUiVisibilityChangeListener(new View.OnSystemUiVisibilityChangeListener()
+		{
+			@Override public void onSystemUiVisibilityChange(int inVisibility) { if ((inVisibility & View.SYSTEM_UI_FLAG_FULLSCREEN) == 0) hideBars(); }
+		});
 		mView.loadUrl(ORIGIN + "index.html");
 	}
 
@@ -68,7 +72,7 @@ public class MainActivity extends Activity
 		if (Build.VERSION.SDK_INT >= 28)
 		{
 			// Draw around the camera hole. The field is newer than the SDK we compile against.
-			try { WindowManager.LayoutParams.class.getField("layoutInDisplayCutoutMode").setInt(params, 1); }
+			try { WindowManager.LayoutParams.class.getField("layoutInDisplayCutoutMode").setInt(params, Build.VERSION.SDK_INT >= 30 ? 3 : 1); }
 			catch (Exception e) { /* keep the default */ }
 		}
 		getWindow().setAttributes(params);
@@ -90,11 +94,29 @@ public class MainActivity extends Activity
 	{
 		super.onWindowFocusChanged(inHasFocus);
 		if (inHasFocus)
-			getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+			hideBars();
+	}
+
+	/** Hides the status and navigation bars, again whenever they come back */
+	private void hideBars()
+	{
+		if (Build.VERSION.SDK_INT >= 30)
+		{
+			// Newer than the SDK we compile against: getInsetsController().setSystemBarsBehavior(show for a moment on a swipe), then hide(systemBars)
+			try
+			{
+				Object controller = android.view.Window.class.getMethod("getInsetsController").invoke(getWindow());
+				Class<?> type = Class.forName("android.view.WindowInsetsController");
+				type.getMethod("setSystemBarsBehavior", int.class).invoke(controller, 2);
+				type.getMethod("hide", int.class).invoke(controller, 1 | 2 | 4);
+			}
+			catch (Exception e) { /* the flags below still work */ }
+		}
+		getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
 	}
 
 	@Override public void onBackPressed() { mView.evaluateJavascript("window.ilhaBack && ilhaBack()", null); }
 	@Override protected void onPause() { super.onPause(); mView.onPause(); }
-	@Override protected void onResume() { super.onResume(); mView.onResume(); }
+	@Override protected void onResume() { super.onResume(); mView.onResume(); hideBars(); }
 	@Override protected void onDestroy() { mView.destroy(); super.onDestroy(); }
 }
