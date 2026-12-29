@@ -20,6 +20,7 @@ It uses the published [JoltPhysics.js](https://github.com/jrouwe/JoltPhysics.js)
 - `web/js/hud.js`: the instruments: rev counter with gear and warning lights, tilted map, ring meters, street names and speed limits.
 - `web/js/guns.js`: the nine weapons, their painted finishes and the pictures for the wheel.
 - `web/js/arms.js`: holding, aiming, firing, bullet hits, the weapon wheel and the shooting range.
+- `web/js/people.js`: the velvet characters: the player, the police and the townspeople, on foot and at the wheel.
 - `web/js/main.js`: game loop, missions, garage, maps and menus.
 - `android/`: full screen WebView host that serves `web/` from the APK, so the game works offline.
 

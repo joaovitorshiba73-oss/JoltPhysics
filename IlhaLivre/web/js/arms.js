@@ -64,7 +64,7 @@ function startReload(auto) { const g = GUNS[held], a = ammo(held); if (reload > 
 export function view(dt, focus, cam, camera, shake)
 {
 	armedT += ((armed() ? 1 : 0) - armedT) * (1 - Math.exp(-dt * 9)); if (!armed()) return false; const g = GUNS[held], p = cam.pitch - 0.1 - kick * 0.4 * rad, cp = Math.cos(p); dir.set(Math.sin(cam.yaw) * cp, -Math.sin(p), Math.cos(cam.yaw) * cp); right.set(-Math.cos(cam.yaw), 0, Math.sin(cam.yaw));
-	const scoped = g.scope && aimT > 0.82, side = 0.6 * armedT, dist = scoped ? 0 : 2.8 - 1.05 * aimT, h = 1.52, wall = P.castRay(focus.x, focus.y + h, focus.z, right.x * (side + 0.2), 0, right.z * (side + 0.2)), s = Math.min(side, wall * (side + 0.2) - 0.2); t1.set(focus.x + right.x * s, focus.y + h, focus.z + right.z * s);
+	const scoped = g.scope && aimT > 0.82, side = (0.6 + 0.16 * aimT) * armedT, dist = scoped ? 0 : 3 - 0.75 * aimT, h = 1.52, wall = P.castRay(focus.x, focus.y + h, focus.z, right.x * (side + 0.2), 0, right.z * (side + 0.2)), s = Math.min(side, wall * (side + 0.2) - 0.2); t1.set(focus.x + right.x * s, focus.y + h, focus.z + right.z * s);
 	const hit = dist ? P.castRay(t1.x, t1.y, t1.z, -dir.x * dist, -dir.y * dist, -dir.z * dist) : 1, d = Math.max(0, hit * dist - (hit < 1 ? 0.3 : 0)); cam.dist = d < cam.dist ? d : cam.dist + (d - cam.dist) * (1 - Math.exp(-dt * 9)); camera.position.copy(t1).addScaledVector(dir, -cam.dist); camera.position.y = Math.max(camera.position.y, heightAt(camera.position.x, camera.position.z) + 0.2, 0.2); if (shake) camera.position.y += shake;
 	camera.lookAt(t2.copy(camera.position).add(dir)); const fov = 62 + (g.zoom - 62) * aimT; camera.fov = scoped ? g.zoom : g.scope ? 62 - 22 * aimT : fov; camera.updateProjectionMatrix(); G.hero.visible = !scoped && cam.dist > 0.7; return true;
 }
@@ -74,20 +74,20 @@ const twist = V(0, 0, 0), POLE = [V(-0.7, -1, -0.15).normalize(), V(0.6, -1, -0.
 // Puts a hand on a point given in the frame of the body
 function reach(arm, i, to)
 {
-	const L1 = 0.28, L2 = 0.28, v = to.clone().sub(arm.position), d = clamp(v.length(), 0.12, L1 + L2 - 0.004), bend = Math.PI - Math.acos(clamp((L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2), -1, 1)); arm.low.rotation.x = -bend; const hand = twist.set(0, -L1 - L2 * Math.cos(bend), L2 * Math.sin(bend)).clone();
+	const { upper: L1, lower: L2 } = G.hero.rig, v = to.clone().sub(arm.position), d = clamp(v.length(), 0.12, L1 + L2 - 0.004), bend = Math.PI - Math.acos(clamp((L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2), -1, 1)); arm.low.rotation.x = -bend; const hand = twist.set(0, -L1 - L2 * Math.cos(bend), L2 * Math.sin(bend)).clone();
 	basis(m1, hand, V(0, -1, 0).multiplyScalar(L1)); basis(m2, v, POLE[i]); arm.quaternion.setFromRotationMatrix(m2.multiply(m1.transpose()));
 }
 let up = 0;
 export function pose(dt, cam, speed)
 {
-	carrier.visible = armed() && !!gun; if (!carrier.visible) return; const g = GUNS[held], { torso, head, arms, body } = G.hero.rig, high = steady() || reload > 0; up += ((high ? 1 : 0) - up) * (1 - Math.exp(-dt * 12)); const u = up * up * (3 - 2 * up), pitch = clamp(cam.pitch - 0.1, -1, 0.9), a = (g.pistol ? -0.12 : -0.62) * u - 0.2 * (1 - u); body.rotation.x *= 1 - u;
-	torso.rotation.y = a; arms.forEach((l, i) => { const x = i ? 0.26 : -0.26; l.position.set(x * Math.cos(a), 1.38, -x * Math.sin(a)); });
+	carrier.visible = armed() && !!gun; if (!carrier.visible) return; const g = GUNS[held], { torso, head, arms, body, x: wide, y: tall } = G.hero.rig, high = steady() || reload > 0; up += ((high ? 1 : 0) - up) * (1 - Math.exp(-dt * 12)); const u = up * up * (3 - 2 * up), pitch = clamp(cam.pitch - 0.1, -1, 0.9), a = (g.pistol ? -0.12 : -0.9) * u - 0.2 * (1 - u); body.rotation.x *= 1 - u;
+	torso.rotation.y = a; arms.forEach((l, i) => { const x = i ? wide : -wide; l.position.set(x * Math.cos(a), tall, -x * Math.sin(a)); });
 	// Aimed: along the view. Lowered: across the chest, or beside the leg for a pistol
 	const r = reload > 0 ? 1 - reload / g.reload : 0, tilt = reload > 0 ? Math.sin(Math.min(1, r * 1.05) * Math.PI) : 0, bob = Math.sin(performance.now() / 900) * 0.004 * u + Math.min(1, speed / 6) * Math.sin(performance.now() / 95) * 0.008;
-	const hi = g.pistol ? t1.set(-0.05, 1.42, 0.4) : t1.set(-0.19, 1.37, 0.35), lo = g.pistol ? V(-0.24, 1, 0.24) : V(-0.15, 1.12, 0.3), at = lo.lerp(hi, u); at.y += bob - Math.sin(pitch) * 0.12 * u; at.z -= kick * 0.012; carrier.position.copy(at);
-	const y = (g.pistol ? -0.1 : 0.72) * (1 - u) + tilt * 0.35, p = (g.pistol ? 1.05 : 0.5) * (1 - u) + pitch * u - kick * rad * 1.6 - tilt * 0.28; carrier.rotation.set(0, 0, 0); carrier.quaternion.setFromEuler(new T.Euler(p, y, -tilt * 0.45, 'YXZ')).multiply(q1.setFromAxisAngle(t2.set(0, 1, 0), -Math.PI / 2)); carrier.scale.setScalar(g.pistol ? 1 : 0.88); carrier.updateMatrix();
-	const grip = V(-0.012, -0.02, 0).applyMatrix4(carrier.matrix), out = r > 0.16 && r < 0.6; gun.clip.position.y = out ? -Math.sin((r - 0.16) / 0.44 * Math.PI) * 0.26 : 0; gun.clip.visible = !(r > 0.32 && r < 0.42); const left = (reload > 0 && r < 0.68 ? gun.magAt.clone().add(gun.clip.position) : gun.fore.clone()).applyMatrix4(carrier.matrix);
-	reach(arms[0], 0, grip); if (g.pistol && u < 0.5) { arms[1].rotation.set(-0.1 * speed * 0.3, 0, 0.12); } else reach(arms[1], 1, left); head.rotation.x = pitch * 0.6 * u;
+	const hi = g.pistol ? t1.set(-0.1, 1.07, 0.34) : t1.set(-0.26, 1.05, 0.25), lo = g.pistol ? V(-0.27, 0.74, 0.18) : V(-0.15, 0.86, 0.26), at = lo.lerp(hi, u); at.y += bob - Math.sin(pitch) * 0.12 * u; at.z -= kick * 0.012; carrier.position.copy(at);
+	const y = (g.pistol ? -0.1 : 0.72) * (1 - u) + tilt * 0.35, p = (g.pistol ? 1.05 : 0.5) * (1 - u) + pitch * u - kick * rad * 1.6 - tilt * 0.28; carrier.rotation.set(0, 0, 0); carrier.quaternion.setFromEuler(new T.Euler(p, y, -tilt * 0.45, 'YXZ')).multiply(q1.setFromAxisAngle(t2.set(0, 1, 0), -Math.PI / 2)); carrier.scale.setScalar(g.pistol ? 1.3 : 0.98); carrier.updateMatrix();
+	const grip = V(-0.025, -0.06, 0).applyMatrix4(carrier.matrix), out = r > 0.16 && r < 0.6; gun.clip.position.y = out ? -Math.sin((r - 0.16) / 0.44 * Math.PI) * 0.26 : 0; gun.clip.visible = !(r > 0.32 && r < 0.42); const left = (reload > 0 && r < 0.68 ? gun.magAt.clone().add(gun.clip.position) : g.pistol ? gun.fore.clone() : gun.fore.clone().multiplyScalar(0.72).setY(gun.fore.y - 0.045)).applyMatrix4(carrier.matrix);
+	reach(arms[0], 0, grip); if (g.pistol && u < 0.5) { arms[1].rotation.set(-0.1 * speed * 0.3, 0, 0.3); } else reach(arms[1], 1, left); head.rotation.x = pitch * 0.6 * u;
 }
 export function lower() { G.hero.rig.head.rotation.x = 0; }
 

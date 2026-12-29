@@ -4,6 +4,7 @@ import { MeshoptDecoder } from '../vendor/meshopt_decoder.js';
 import { SPECS, groundOf } from './specs.js';
 import { Kit, V, place } from './kit.js';
 import { coat } from './materials.js';
+import { seated } from './people.js';
 
 let baked; const cache = {};
 export async function load() { baked = (await import('../vendor/cars.js')).default; await MeshoptDecoder.ready; }
@@ -35,18 +36,7 @@ export function makeRoadCar(type, color, look, mats)
 	const { geos, pipes, seat } = levels(type), s = SPECS[type], o = new T.Group(), paint = coat(color), G = groundOf(s), mesh = new T.SkinnedMesh(geos[1], [paint, mats.parts, mats.glass, mats.head, mats.tail, mats.white ??= coat(0xf1ecdd)]), root = new T.Bone();
 	o.wheels = [0, 1, 2, 3].map(i => { const b = new T.Bone(); b.rotation.order = 'YXZ'; b.position.set((i % 2 ? -1 : 1) * s.track / 2, G + s.radius, s.axle[i >> 1]); root.add(b); return b; });
 	mesh.add(root); root.updateMatrixWorld(true); mesh.bind(new T.Skeleton([root, ...o.wheels]), new T.Matrix4()); mesh.boundingSphere = new T.Sphere(V(0, 0.2, 0), 3.2); mesh.boundingBox = new T.Box3(V(-1.2, -1, -2.9), V(1.2, 1.5, 2.9)); mesh.castShadow = true; mesh.renderOrder = 2;
-	o.add(mesh); o.driver = new T.Mesh(driver(seat, look), mats.parts); o.add(o.driver); o.paint = paint; o.pipes = pipes;
+	o.add(mesh); o.driver = new T.Mesh(seated(seat, look), mats.parts); o.add(o.driver); o.paint = paint; o.pipes = pipes;
 	o.detail = far => { const g = geos[far < REACH[0] ? 0 : far < REACH[1] ? 1 : 2]; if (mesh.geometry !== g) mesh.geometry = g; };
 	return o;
-}
-
-// ---- Someone at the wheel -------------------------------------------------------------------
-function driver([sx, top, z], { skin = 0x9a6440, shirt = 0xffd23f, hair = 0x24160f, cap = null } = {})
-{
-	const k = new Kit(), y = top - 1.04 + 0.12, C = ['parts', shirt, 'cloth'], S = ['parts', skin, 'skin'];
-	k.add(C, new T.CapsuleGeometry(0.17, 0.24, 5, 14), place(sx, y + 0.45, z - 0.12, -0.15, 0, 0, V(1.12, 1, 0.78)));
-	for (const m of [-1, 1]) k.rod(C, [sx + m * 0.21, y + 0.6, z - 0.12], [sx + m * 0.25, y + 0.42, z + 0.12], 0.05).rod(S, [sx + m * 0.25, y + 0.42, z + 0.12], [sx + m * 0.15, y + 0.52, z + 0.42], 0.038).rod(['parts', 0x2b3b5c, 'cloth'], [sx + m * 0.1, y + 0.2, z - 0.05], [sx + m * 0.13, y + 0.22, z + 0.38], 0.075);
-	k.rod(S, [sx, y + 0.68, z - 0.13], [sx, y + 0.76, z - 0.12], 0.053).add(S, new T.SphereGeometry(0.108, 20, 16), place(sx, y + 0.83, z - 0.1, 0, 0, 0, V(0.9, 1.12, 1))).add(S, new T.SphereGeometry(0.02, 8, 6), place(sx, y + 0.82, z + 0.012)).add(['parts', hair, 'hair'], new T.SphereGeometry(0.116, 20, 14), place(sx, y + 0.86, z - 0.118, 0, 0, 0, V(0.94, 1.02, 0.98)));
-	if (cap !== null) k.add(['parts', cap, 'cloth'], new T.SphereGeometry(0.122, 18, 12, 0, 6.3, 0, 1.5), place(sx, y + 0.87, z - 0.1)).box(['parts', cap, 'cloth'], 0.16, 0.016, 0.12, sx, y + 0.88, z + 0.05);
-	return k.build();
 }

@@ -2,11 +2,11 @@
 import * as T from 'three';
 import { tileNoise } from './textures.js';
 
-// Roughness, metalness, grain (0 none, 1 woven cloth, 2 leather, 3 rubber)
+// Roughness, metalness, grain (0 none, 1 woven cloth, 2 leather, 3 rubber, 4 velvet)
 export const SURFACES = {
 	chrome: [0.07, 1, 0], alloy: [0.27, 1, 0], steel: [0.44, 1, 0], brass: [0.3, 1, 0], galvanised: [0.55, 0.85, 0],
 	enamel: [0.3, 0, 0], painted: [0.55, 0, 0], plastic: [0.46, 0, 0], ceramic: [0.24, 0, 0], glazing: [0.06, 0.2, 0],
-	rubber: [0.88, 0, 3], leather: [0.42, 0, 2], cloth: [0.94, 0, 1], canvas: [0.86, 0, 1], skin: [0.5, 0, 0], hair: [0.62, 0, 0],
+	rubber: [0.88, 0, 3], leather: [0.42, 0, 2], cloth: [0.94, 0, 1], canvas: [0.86, 0, 1], skin: [0.5, 0, 0], velvet: [0.9, 0, 4], hair: [0.62, 0, 0],
 	wood: [0.74, 0, 0], thatch: [0.95, 0, 0], plaster: [0.9, 0, 0], stone: [0.8, 0, 0], leaf: [0.68, 0, 0], soil: [0.97, 0, 0],
 };
 
@@ -111,11 +111,11 @@ radiance = surroundings(geometryViewDir, geometryNormal, material.roughness) * M
 			}`)
 			.replace('#include <aomap_fragment>', '#include <aomap_fragment>\nclearcoatSpecularIndirect *= 1.0 + 1.6 * gBead;');
 		if (parts) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `
-			float gk = step(0.5, vS.z) * (1.0 - smoothstep(5.0, 14.0, length(vViewPosition))), gs = vS.z > 1.5 ? 5.0 : 9.0;
+			float gk = step(0.5, vS.z) * step(vS.z, 3.5) * (1.0 - smoothstep(5.0, 14.0, length(vViewPosition))), gs = vS.z > 1.5 ? 5.0 : 9.0;
 			float gh = (texture2D(uWear, vO.zy * gs).g * tw.x + texture2D(uWear, vO.xz * gs).g * tw.y + texture2D(uWear, vO.xy * gs).g * tw.z) * 0.004;
 			vec3 gx = dFdx(-vViewPosition), gy = dFdy(-vViewPosition), g1 = cross(gy, normal), g2 = cross(normal, gx); float gd = dot(gx, g1);
 			vec3 gg = (dFdx(gh) * g1 + dFdy(gh) * g2) * sign(gd) / max(abs(gd), 1e-9); normal = normalize(normal - gg * gk * min(1.0, 0.5 / max(length(gg), 1e-5)));`)
-			.replace('#include <aomap_fragment>', 'if (vS.z > 0.5 && vS.z < 1.5) { float fz = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0); reflectedLight.indirectDiffuse *= 1.0 + 0.6 * fz; }	// Light caught by the fibres of cloth');
+			.replace('#include <aomap_fragment>', 'if (vS.z > 3.5) { float fz = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.2); reflectedLight.indirectDiffuse *= 1.0 + 1.5 * fz; reflectedLight.directDiffuse *= 1.0 + 0.7 * fz; reflectedLight.indirectSpecular *= 0.35; }\nif (vS.z > 0.5 && vS.z < 1.5) { float fz = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0); reflectedLight.indirectDiffuse *= 1.0 + 0.6 * fz; }	// Light caught by the fibres of cloth');
 		if (glass) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'diffuseColor.a = clamp(diffuseColor.a + dot(reflectedLight.directSpecular + reflectedLight.indirectSpecular, vec3(0.5)), 0.0, 0.96);\n#include <opaque_fragment>');
 	};
 	return m;

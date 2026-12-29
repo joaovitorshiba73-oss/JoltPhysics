@@ -14,6 +14,7 @@ import { SPECS } from './specs.js';
 import { load as loadCars } from './cars.js';
 import * as Hud from './hud.js';
 import * as Arms from './arms.js';
+import { makePerson, townLook, PLAYER, COP } from './people.js';
 import { input, initInput, poll, settings as look } from './input.js';
 
 const $ = id => document.getElementById(id), { heightAt, groundAt, clamp, lerp } = W;
@@ -46,7 +47,7 @@ const lamps = [], vehicles = [], props = [], traffic = [], people = [], kiteMesh
 function addVehicle(type, x, z, r)
 {
 	const spec = SPECS[type], v = new P.Vehicle(spec, [x, groundAt(x, z) - M.carGround(type) + 0.15, z], r);
-	v.type = type; v.mesh = M.makeCar(type, save.colors[type] ?? spec.color, { cap: 0xff5a3c }); v.mesh.driver.visible = false; S.scene.add(v.mesh); v.park(); P.tag(v.body, { kind: 'vehicle', o: v }); vehicles.push(v);
+	v.type = type; v.mesh = M.makeCar(type, save.colors[type] ?? spec.color, PLAYER); v.mesh.driver.visible = false; S.scene.add(v.mesh); v.park(); P.tag(v.body, { kind: 'vehicle', o: v }); vehicles.push(v);
 	return v;
 }
 
@@ -93,14 +94,14 @@ function populate()
 	const ring = W.roads[0].p, n = ring.length - 1, types = ['farol', 'perua', 'pulga', 'serrano', 'besouro', 'picape', 'faisca', 'trovao'], colors = [0xb9bec2, 0xd98a3c, 0xc8371e, 0xe8e6e0, 0xf2c14e, 0x3b6ea5, 0x1f8a5b, 0x23272a];
 	types.forEach((type, i) =>
 	{
-		const s = SPECS[type], b = P.addKinematic(P.boxShape(s.box.w / 2, -M.carGround(type) - 0.03, s.box.l / 2 + 0.2), [ring[i * 9][0], 60 + i, ring[i * 9][1]], flat, { mass: s.mass, friction: 0.55, angularDamping: 0.4 }), m = M.makeCar(type, colors[i], { shirt: [0x20a39e, 0xffffff, 0xff5a3c, 0x2b59c3, 0xe85a9b, 0x6aa84f][i % 6], skin: [0x9a6440, 0x5a3a26, 0xc98d66][i % 3], hair: 0x1c120d });
+		const s = SPECS[type], b = P.addKinematic(P.boxShape(s.box.w / 2, -M.carGround(type) - 0.03, s.box.l / 2 + 0.2), [ring[i * 9][0], 60 + i, ring[i * 9][1]], flat, { mass: s.mass, friction: 0.55, angularDamping: 0.4 }), m = M.makeCar(type, colors[i], townLook(W.rng(40 + i)));
 		S.scene.add(m); P.tag(b.body, { kind: 'traffic', o: { b, m } }); traffic.push({ id: i, b, m, type, ground: M.carGround(type), s: n / types.length * i, dir: i % 2 ? 1 : -1, v: 0, max: 11 + i % 3 });
 	});
-	const R = W.rng(12), skins = [0x5a3a26, 0x9a6440, 0xc98d66, 0xe3b08c, 0x7a4c30], shirts = [0xff5a3c, 0x20a39e, 0xffffff, 0xffd23f, 0x2b59c3, 0xe85a9b, 0x6aa84f], hairs = [0x1c120d, 0x3a2416, 0x8a8a8a, 0x6b3f1d];
-	for (let i = 0; i < 16; ++i)
+	const R = W.rng(12);
+	for (let i = 0; i < 20; ++i)
 	{
-		const pick = a => a[Math.floor(R() * a.length)], m = M.makePerson({ skin: pick(skins), shirt: pick(shirts), pants: pick(shirts), hair: pick(hairs), cap: R() < 0.3 ? pick(shirts) : null });
-		m.scale.setScalar(0.92 + R() * 0.12); S.scene.add(m); people.push({ m, cx: W.TOWN.x + (i % 4 - 1.5) * 70, cz: W.TOWN.z + (Math.floor(i / 4) - 1.5) * 65, t: R(), dir: R() < 0.5 ? 1 : -1, v: 1.1 + R() * 0.7, off: 0, ph: R() * 6 });
+		const cop = i > 15, b = cop ? [5, 7, 9, 14][i - 16] : i, m = makePerson(cop ? COP : townLook(R));
+		m.scale.setScalar((cop ? 1 : 0.9) + R() * 0.12); S.scene.add(m); people.push({ m, cop, cx: W.TOWN.x + (b % 4 - 1.5) * 70, cz: W.TOWN.z + (Math.floor(b / 4) - 1.5) * 65, t: R(), dir: R() < 0.5 ? 1 : -1, v: 1.1 + R() * 0.7, off: 0, ph: R() * 6 });
 	}
 	P.optimize();
 }
@@ -456,12 +457,12 @@ function movePeople(dt)
 	const me = focusPos(), fast = state.car ? Math.abs(state.car.forwardSpeed()) : 0, hx = 28.8, hz = 26.4, per = 4 * (hx + hz);
 	for (const o of people)
 	{
-		const far = Math.hypot(o.m.position.x - me[0], o.m.position.z - me[2]); o.m.visible = far < 110; const flee = (o.scare = Math.max(0, (o.scare ?? 0) - dt)) > 0; o.t = (o.t + o.dir * (flee ? 4.6 : o.v) * dt / per + 1) % 1; if (far > 130) { o.m.position.set(o.cx, 7, o.cz); continue; }
+		const far = Math.hypot(o.m.position.x - me[0], o.m.position.z - me[2]); o.m.visible = far < 110; const flee = (o.scare = Math.max(0, (o.scare ?? 0) - dt)) > 0; o.t = (o.t + o.dir * (flee ? o.cop ? 0 : 4.6 : o.v) * dt / per + 1) % 1; if (far > 130) { o.m.position.set(o.cx, 7, o.cz); continue; }
 		let d = o.t * per, x, z, nx = 0, nz = 0;
 		if (d < 2 * hx) { x = d - hx; z = -hz; nz = 1; } else if ((d -= 2 * hx) < 2 * hz) { x = hx; z = d - hz; nx = -1; } else if ((d -= 2 * hz) < 2 * hx) { x = hx - d; z = hz; nz = -1; } else { x = -hx; z = hz - (d - 2 * hx); nx = 1; }
 		const danger = fast > 3 && far < 9; o.off += ((danger ? 2.4 : 0) - o.off) * Math.min(1, dt * (danger ? 9 : 1.5));
 		const px = o.cx + x + nx * o.off, pz = o.cz + z + nz * o.off, vx = nz * o.dir * -1 * -1, vz = -nx * o.dir;
-		o.ph += o.v * dt * (danger || flee ? 9 : 4.6); o.m.position.set(px, groundAt(px, pz), pz); o.m.rotation.y = Math.atan2(vx, vz); if (o.m.visible) o.m.pose(o.ph, danger || flee ? 5 : o.v, false, false);
+		const watch = flee && o.cop; o.ph += watch ? 0 : o.v * dt * (danger || flee ? 9 : 4.6); o.m.position.set(px, groundAt(px, pz), pz); o.m.rotation.y = watch ? Math.atan2(me[0] - px, me[2] - pz) : Math.atan2(vx, vz); if (o.m.visible) o.m.pose(o.ph, watch ? 0 : danger || flee ? 5 : o.v, false, false);
 	}
 }
 
@@ -632,7 +633,7 @@ async function boot()
 		renderer = new T.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' }); renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap; renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.82;
 		camera = new T.PerspectiveCamera(62, 1, 0.3, 2600);
 		S.build(); FX.init(S.scene); Spray.init(S.scene); Rain.init(S.scene); S.hiddenInMirror.push(Rain.mesh); await stage('Estacionando os carros', '80%'); populate(); buildSpots(); drawMapImage(); Hud.build();
-		hero = M.makePerson({ cap: 0xff5a3c, bag: true }); S.scene.add(hero); headlight = new T.SpotLight(0xfff1cf, 0, 70, 0.5, 0.6, 1.4); S.scene.add(headlight, headlight.target);
+		hero = makePerson(PLAYER); S.scene.add(hero); headlight = new T.SpotLight(0xfff1cf, 0, 70, 0.5, 0.6, 1.4); S.scene.add(headlight, headlight.target);
 		const s = save.pos && heightAt(save.pos[0], save.pos[2]) > 0.3 ? save.pos : [W.TOWN.x + 3, 0, 636]; player = new P.Character([s[0], groundAt(s[0], s[2]) + 0.4, s[2]]); cam.yaw = save.pos ? 0 : -1.35; hero.rotation.y = cam.yaw; focus.set(...player.p);
 		Arms.paint(renderer); Arms.init({ state, save, cam, camera, hero, scene: S.scene, player: () => player, toast, goal, buzz, scare, glare, shake: v => { state.shake = Math.max(state.shake ?? 0, v); } });
 		S.setTime(save.clock ? save.hour : S.SUNSET); initInput($('touch')); bindMenus(); text('money', cash(save.money));

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.ilhalivre" android:versionCode="11" android:versionName="2.8">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.ilhalivre" android:versionCode="12" android:versionName="2.9">
 	<uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
 	<!-- The WebView needs INTERNET to open an https origin, even though every request is answered from the APK -->
 	<uses-permission android:name="android.permission.INTERNET"/>

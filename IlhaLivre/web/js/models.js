@@ -2,6 +2,7 @@
 import * as T from 'three';
 import { SPECS, groundOf } from './specs.js';
 import { makeRoadCar } from './cars.js';
+import { headOf, joined } from './people.js';
 import { makeFormula } from './formula.js';
 import { SURFACES, surfaceOf, pbr, coat } from './materials.js';
 
@@ -108,19 +109,17 @@ function motoGeometry()
 	return motoGeos = { paint: paint.build(), det: det.build(), fork: fork.build(), forkPaint: forkPaint.build(), head: head.build(), tail: tail.build(), wheel: wheel.build(), stand: stand.build() };
 }
 
-function makeRider({ skin = 0x9a6440, shirt = 0xffd23f, pants = 0x2b59c3 } = {})
+function makeRider(look)
 {
-	const v = (x, y, z) => new T.Vector3(x, y, z), b = new Builder().as('cloth'), shell = new Builder(), o = new T.Group(), HX = 0, HY = 0.9, HZ = 0.12;
+	const { skin, shirt, pants } = look;
+	const v = (x, y, z) => new T.Vector3(x, y, z), b = new Builder().as('velvet'), o = new T.Group(), HX = 0, HY = 0.9, HZ = 0.12;
 	b.add(new T.CapsuleGeometry(0.16, 0.3, 6, 16), shirt, at(0, 0.45, -0.13, 0.42).scale(v(1.12, 1, 0.82))).add(new T.CapsuleGeometry(0.15, 0.06, 5, 14), pants, at(0, 0.25, -0.24, 0.3).scale(v(1.15, 1, 0.95)));
 	for (const s of [-1, 1])
 	{
-		b.as('cloth').rod(v(s * 0.09, 0.23, -0.2), v(s * 0.2, 0.13, 0.18), 0.078, pants).rod(v(s * 0.2, 0.13, 0.18), v(s * 0.2, -0.22, -0.02), 0.058, pants).rod(v(s * 0.19, 0.62, -0.03), v(s * 0.34, 0.45, 0.06), 0.056, shirt).rod(v(s * 0.34, 0.45, 0.06), v(s * 0.345, 0.47, 0.2), 0.045, shirt);
-		b.as('leather').rod(v(s * 0.2, -0.24, -0.03), v(s * 0.2, -0.26, 0.1), 0.045, 0x2a1a12).ball(0.045, s * 0.345, 0.47, 0.235, 0x2a1a12);
+		b.as('velvet').rod(v(s * 0.09, 0.23, -0.2), v(s * 0.2, 0.13, 0.18), 0.078, pants).rod(v(s * 0.2, 0.13, 0.18), v(s * 0.2, -0.22, -0.02), 0.058, pants).rod(v(s * 0.19, 0.62, -0.03), v(s * 0.34, 0.45, 0.06), 0.056, shirt).rod(v(s * 0.34, 0.45, 0.06), v(s * 0.345, 0.47, 0.2), 0.045, shirt);
+		b.as('leather').rod(v(s * 0.2, -0.24, -0.03), v(s * 0.2, -0.26, 0.1), 0.045, 0x2a1a12).as('velvet').ball(0.065, s * 0.345, 0.47, 0.235, skin);
 	}
-	b.as('skin').cyl(0.055, 0.06, 0.1, HX, HY - 0.15, HZ - 0.04, skin).as('rubber').add(new T.TorusGeometry(0.105, 0.016, 6, 24), 0x141414, at(HX, HY - 0.125, HZ, Math.PI / 2));
-	b.as('glazing').add(new T.SphereGeometry(0.1595, 26, 12, Math.PI / 2 - 1.05, 2.1, 1.12, 0.62), 0x10181c, at(HX, HY, HZ).scale(v(0.92, 1.03, 1.08)).multiply(new T.Matrix4().makeRotationY(Math.PI)).multiply(new T.Matrix4().makeRotationY(Math.PI)));
-	shell.add(new T.SphereGeometry(0.155, 32, 22, 0, Math.PI * 2, 0, 2.5), 0xffffff, at(HX, HY, HZ).scale(v(0.92, 1.03, 1.08))).add(new T.SphereGeometry(0.085, 20, 12), 0xffffff, at(HX, HY - 0.085, HZ + 0.105).scale(v(1.05, 0.6, 0.72))).add(new T.TorusGeometry(0.1552, 0.006, 6, 40, Math.PI * 1.15), 0xff5a3c, at(HX, HY, HZ, 0, Math.PI / 2).scale(v(1.06, 1.02, 3)).multiply(new T.Matrix4().makeRotationZ(0.35)));
-	const helmet = coat(0xf4f1e6); o.add(mesh(b.build()), mesh(shell.build(), helmet)); return o;
+	o.add(mesh(joined(b, headOf(new Builder(), look), at(HX, HY + 0.05, HZ).scale(v(0.72, 0.72, 0.72))))); return o;
 }
 
 function makeMoto(color, driver)
@@ -139,44 +138,6 @@ export function makeCar(type, color, driver)
 }
 
 // ---- People ---------------------------------------------------------------------------------
-export function makePerson({ skin = 0x9a6440, shirt = 0xffd23f, pants = 0x2b59c3, hair = 0x24160f, cap = null, bag = false } = {})
-{
-	const g = new T.Group(), torso = new Builder().as('cloth'), head = new Builder().as('skin');
-	torso.add(new T.CapsuleGeometry(0.19, 0.3, 4, 12), shirt, at(0, 1.2, 0).scale(new T.Vector3(1.12, 1, 0.78)));
-	torso.add(new T.CapsuleGeometry(0.17, 0.08, 4, 12), pants, at(0, 0.92, 0).scale(new T.Vector3(1.08, 1, 0.8)));
-	torso.as('skin').cyl(0.065, 0.07, 0.12, 0, 1.51, 0, skin).as('cloth');
-	if (bag) torso.add(new T.CapsuleGeometry(0.16, 0.16, 4, 10), 0xe4572e, at(0, 1.24, -0.2).scale(new T.Vector3(1, 1, 0.7))).as('leather').box(0.2, 0.03, 0.03, 0, 1.26, -0.32, 0x4a2a18);
-	head.ball(0.135, 0, 0.12, 0, skin, 0.92, 1.12, 1).as('hair').ball(0.145, 0, 0.16, -0.025, hair, 0.96, 1.02, 0.98);
-	head.as('ceramic').ball(0.022, -0.05, 0.12, 0.125, 0x16100c).ball(0.022, 0.05, 0.12, 0.125, 0x16100c).as('skin').ball(0.025, 0, 0.085, 0.135, skin).as('cloth');
-	if (cap !== null) head.ball(0.15, 0, 0.19, -0.01, cap, 1, 0.75, 1.04).box(0.2, 0.02, 0.15, 0, 0.2, 0.17, cap);
-	const limb = (r, l, c1, r2, l2, c2, foot) =>
-	{
-		const top = new T.Group(), low = new T.Group(), a = new Builder().as('cloth'), b = new Builder().as(c2 === skin ? 'skin' : 'cloth');
-		a.add(new T.CapsuleGeometry(r, l - r, 3, 8), c1, at(0, -l / 2, 0));
-		b.add(new T.CapsuleGeometry(r2, l2 - r2, 3, 8), c2, at(0, -l2 / 2, 0));
-		if (foot) b.as('leather').add(new T.CapsuleGeometry(0.055, 0.13, 3, 8), 0xf4f4f4, at(0, -l2 - 0.02, 0.05, Math.PI / 2)); else b.ball(0.05, 0, -l2 - 0.03, 0, skin);
-		low.position.y = -l; low.add(mesh(b.build())); top.add(mesh(a.build()), low); top.low = low;
-		return top;
-	};
-	const legs = [-1, 1].map(s => { const l = limb(0.085, 0.42, pants, 0.062, 0.4, skin, true); l.position.set(s * 0.1, 0.9, 0); return l; });
-	const arms = [-1, 1].map(s => { const l = limb(0.06, 0.28, shirt, 0.045, 0.25, skin, false); l.position.set(s * 0.26, 1.38, 0); l.rotation.z = s * 0.12; return l; });
-	const h = new T.Group(); h.position.y = 1.56; h.add(mesh(head.build()));
-	const body = new T.Group(); torso.rot = mesh(torso.build()); body.add(torso.rot, h, ...arms, ...legs); g.rig = { body, torso: torso.rot, head: h, arms };
-	g.add(body);
-	g.pose = (phase, speed, air, swim) =>
-	{
-		const k = Math.min(1, speed / 6), s = Math.sin(phase), amp = 0.25 * Math.min(1, speed) + 0.65 * k;
-		torso.rot.rotation.y = 0; arms.forEach((l, i) => { l.position.set(i ? 0.26 : -0.26, 1.38, 0); l.rotation.set(0, 0, i ? 0.12 : -0.12); });
-		legs.forEach((l, i) => { const d = i ? s : -s; l.rotation.x = -d * amp; l.low.rotation.x = Math.max(0, i ? Math.cos(phase) : -Math.cos(phase)) * amp * 1.5; });
-		arms.forEach((l, i) => { const d = i ? -s : s; l.rotation.x = -d * amp; l.low.rotation.x = -0.15 - k * 1.1; });
-		body.position.y = Math.abs(Math.cos(phase)) * 0.05 * amp - 0.02; body.rotation.x = k * 0.14;
-		if (air) { legs[0].rotation.x = -0.8; legs[0].low.rotation.x = 1.1; legs[1].rotation.x = 0.2; legs[1].low.rotation.x = 0.7; arms.forEach((a, i) => a.rotation.x = i ? -1.6 : -0.8); }
-		if (swim) { body.rotation.x = 1.2; body.position.y = 0.75; arms.forEach((a, i) => { a.rotation.x = -phase * 0.6 + i * Math.PI; a.low.rotation.x = 0; }); }
-	};
-	g.pose(0, 0, false, false);
-	return g;
-}
-
 // ---- Vegetation -----------------------------------------------------------------------------
 const LEAF = [0.004, 0.504, 0.496, 0.996], NEEDLE = [0.004, 0.004, 0.496, 0.496], BARK = [0.52, 0.02, 0.98, 0.48];
 const shade = (hex, k) => new T.Color(hex).multiplyScalar(k);
