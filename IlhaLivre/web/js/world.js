@@ -329,7 +329,11 @@ function layoutTown()
 	for (let x = TOWN_X[0]; x < TOWN_X[4]; x += 23) trees.push({ x: x + 12, z: TOWN_Z[4] + 8.5, y: heightAt(x + 12, TOWN_Z[4] + 8.5), s: 1 + R() * 0.3, r: x, type: 0 });
 
 	// Mountain village, lighthouse keeper's house and hangars
-	const v = (x, z, w, d, h, r, color, roof) => buildings.push({ x, z, y: heightAt(x, z) - 0.6, w, d, h: h + 0.6, r, color, roof });
+	const v = (x, z, w, d, h, r, color, roof) =>	// Level the floor on sloping ground with a stone foundation
+	{
+		const c = Math.cos(r), s = Math.sin(r), hs = [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]].map(([a, b]) => heightAt(x + a * w / 2 * c + b * d / 2 * s, z - a * w / 2 * s + b * d / 2 * c)), y = Math.min(...hs) - 0.4, base = Math.max(...hs) + 0.15 - y;
+		buildings.push({ x, z, y, w, d, h: h + base, base, r, color, roof });
+	};
 	for (const [a, b, r] of [[-40, 14, 0.1], [-22, -10, 0], [-2, -14, 0], [19, -12, -0.1], [38, -8, -0.3], [-42, -8, 0.3]]) v(VILLAGE.x + a, VILLAGE.z + b, 10, 8, 3.4, r, pick(WALLS), 'hip');
 	v(LIGHTHOUSE.x - 4, LIGHTHOUSE.z + 24, 9, 7, 3.4, 0, 0xffffff, 'hip');
 	v(AIRFIELD.x - 32, AIRFIELD.z - 60, 20, 28, 9, 0, 0xb9c4c9, 'hip');
@@ -357,5 +361,19 @@ function plantTrees()
 			else if (h > 62) { if (a < smooth(0.4, 0.6, forest) * 0.75 + 0.05) trees.push({ x: px, y: h - 0.2, z: pz, s, r, type: 2 }); }
 			else if (a < smooth(0.46, 0.62, forest) * 0.85 + 0.03) trees.push({ x: px, y: h - 0.2, z: pz, s, r, type: a < 0.05 ? 0 : 1 });
 		}
+}
+// Raised pavements of the 4 x 4 town blocks
+export const PAVE_Y = TOWN.h + 0.14, SLAB = [29.9, 27.4], poles = [];
+export function groundAt(x, z)
+{
+	const u = ((x - TOWN.x) % 70 + 105) % 70 - 35, v = ((z - TOWN.z) % 65 + 97.5) % 65 - 32.5;	// Relative to the nearest street crossing
+	const bx = Math.abs(Math.abs(u) - 35), bz = Math.abs(Math.abs(v) - 32.5);
+	return Math.abs(x - TOWN.x) < 140 && Math.abs(z - TOWN.z) < 130 && bx < SLAB[0] && bz < SLAB[1] ? PAVE_Y : heightAt(x, z);
+}
+// 0 asphalt, 1 pavement, 2 grass, 3 sand
+export function surfaceAt(x, z)
+{
+	const o = (clamp(Math.round(z + HALF), 0, ROAD_TEX - 1) * ROAD_TEX + clamp(Math.round(x + HALF), 0, ROAD_TEX - 1)) * 4;
+	return roadTex[o + 1] < 118 || roadTex[o + 3] > 200 ? 0 : roadTex[o + 3] > 90 ? 1 : heightAt(x, z) < 4 ? 3 : 2;
 }
 export const TURBINES = [[270, 40], [312, 85], [335, 30]];

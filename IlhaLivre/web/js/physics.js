@@ -7,6 +7,7 @@ export let J;
 let jolt, system, bodies, allocator, movingBP, movingObj, staticBP, staticObj, bodyFilter, shapeFilter;
 let v1, v2, rv1, q1, ray, raySettings, collector;
 
+let up, zero, water;
 export const bodyList = [];		// Moving bodies with interpolated transforms
 
 export async function init()
@@ -33,7 +34,8 @@ export async function init()
 	bodyFilter = new J.BodyFilter(); shapeFilter = new J.ShapeFilter();
 	v1 = new J.Vec3(); v2 = new J.Vec3(); rv1 = new J.RVec3(); q1 = new J.Quat(0, 0, 0, 1);
 	ray = new J.RRayCast(); raySettings = new J.RayCastSettings(); collector = new J.CastRayClosestHitCollisionCollector();
-	v1.Set(0, -13, 0); system.SetGravity(v1);
+	v1.Set(0, -12, 0); system.SetGravity(v1);
+	up = new J.Vec3(0, 1, 0); zero = new J.Vec3(0, 0, 0); water = new J.Vec3(0, -12, 0);
 }
 
 const V = (x, y, z) => { v1.Set(x, y, z); return v1; };
@@ -63,7 +65,7 @@ export function addTerrain()
 	J.HEAPF32.set(heights, J.getPointer(s.mHeightSamples.data()) >> 2);
 	const r = s.Create();
 	if (r.HasError()) throw new Error(r.GetError().c_str());
-	addBody(r.Get(), [0, 0, 0], [0, 0, 0, 1], false, { friction: 0.9 });
+	addBody(r.Get(), [0, 0, 0], [0, 0, 0, 1], false, { friction: 1 });
 }
 
 const shapeCache = new Map();
@@ -101,22 +103,31 @@ class Tracked
 		this.read(); this.snap();
 	}
 	moveKinematic(pos, quat, dt) { bodies.MoveKinematic(this.id, RV(...pos), Q(quat), dt); }
+	force(x, y, z) { this.body.AddForce(V(x, y, z)); }
+	setVelocity(x, y, z) { bodies.SetLinearVelocity(this.id, V(x, y, z)); }
+	setDynamic(on) { bodies.SetMotionType(this.id, on ? J.EMotionType_Dynamic : J.EMotionType_Kinematic, J.EActivation_Activate); }
+	// Lifts and slows whatever is below sea level
+	float(buoyancy, dt) { bodies.ApplyBuoyancyImpulse(this.id, RV(this.p[0], 0, this.p[2]), up, buoyancy, 0.6, 0.08, zero, water, dt); }
 	impulse(x, y, z) { bodies.ActivateBody(this.id); this.body.AddImpulse(V(x, y, z)); }
 }
 
 export const addDynamic = (shape, pos, quat = [0, 0, 0, 1], o = {}) => new Tracked(addBody(shape, pos, quat, true, o));
-export const addKinematic = (shape, pos, quat = [0, 0, 0, 1]) => new Tracked(addBody(shape, pos, quat, false, { kinematic: true }));
+export const addKinematic = (shape, pos, quat = [0, 0, 0, 1], o = {}) => new Tracked(addBody(shape, pos, quat, false, { ...o, kinematic: true }));
+export function removeStatic(body) { const id = body.GetID(); bodies.RemoveBody(id); bodies.DestroyBody(id); }
 
 export class Vehicle extends Tracked
 {
 	constructor(spec, pos, angle)
 	{
 		const { w, h, l } = spec.box;
-		const offset = new J.OffsetCenterOfMassShapeSettings(V(0, -h * 1.05, 0), new J.BoxShapeSettings(new J.Vec3(w / 2, h / 2, l / 2), 0.1));
+		const [cz, cl, ch] = spec.cabin, hull = new J.StaticCompoundShapeSettings(), none = new J.Quat(0, 0, 0, 1);		// Body plus cabin, so that a rolled car rests on its roof
+		hull.AddShape(new J.Vec3(0, 0, 0), none, new J.BoxShapeSettings(new J.Vec3(w / 2, h / 2, l / 2), 0.1), 0);
+		hull.AddShape(new J.Vec3(0, h / 2 + ch / 2 - 0.05, cz), none, new J.BoxShapeSettings(new J.Vec3(w * 0.42, ch / 2, cl / 2), 0.1), 0);
+		const offset = new J.OffsetCenterOfMassShapeSettings(V(0, -h * 0.95 - ch * 0.12, 0), hull);
 		super(addBody(offset.Create().Get(), pos, yaw(angle), true, { mass: spec.mass, friction: 0.35, angularDamping: 0.25 }));
 		const s = new J.VehicleConstraintSettings();
 		s.mMaxPitchRollAngle = 1.15;
-		s.mWheels.clear();
+		s.mWheels.clear(); const wheelSettings = [];
 		const c = this.settings = new J.WheeledVehicleControllerSettings();
 		c.mEngine.mMaxTorque = spec.torque; c.mEngine.mMaxRPM = 6500; c.mEngine.mMinRPM = 900;
 		c.mTransmission.mClutchStrength = 10; c.mTransmission.mSwitchTime = 0.25; c.mTransmission.mSwitchLatency = 0.25;
@@ -134,7 +145,7 @@ export class Vehicle extends Tracked
 				k.mMaxSteerAngle = i === 0 ? 0.6 : 0;
 				k.mMaxHandBrakeTorque = i === 0 ? 0 : 5000;
 				k.mMaxBrakeTorque = 2600;
-				s.mWheels.push_back(k);
+				k.AddRef(); wheelSettings.push(k); s.mWheels.push_back(k);
 			}
 			const d = new J.VehicleDifferentialSettings();
 			d.mLeftWheel = i * 2; d.mRightWheel = i * 2 + 1; d.mEngineTorqueRatio = i === 0 ? 1 - spec.rear : spec.rear;
@@ -150,8 +161,8 @@ export class Vehicle extends Tracked
 		this.controller = J.castObject(constraint.GetController(), J.WheeledVehicleController);
 		this.engine = this.controller.GetEngine();
 		this.wheels = [0, 1, 2, 3].map(i => constraint.GetWheel(i));
-		this.wheelState = this.wheels.map(() => ({ steer: 0, spin: 0, y: 0, contact: false }));
-		this.spec = spec; this.steer = 0;
+		this.wheelState = this.wheels.map(() => ({ steer: 0, spin: 0, y: 0, contact: false, p: [0, 0, 0], speed: 0 }));
+		this.spec = spec; this.steer = 0; this.wheelSettings = wheelSettings; this.surface = [-1, -1, -1, -1];
 		J.destroy(s);
 	}
 	forwardSpeed()
@@ -160,6 +171,20 @@ export class Vehicle extends Tracked
 		return v[0] * 2 * (x * z + w * y) + v[1] * 2 * (y * z - w * x) + v[2] * (1 - 2 * (x * x + y * y));
 	}
 	upY() { const [x, , z] = this.q; return 1 - 2 * (x * x + z * z); }
+	// Grip per surface: asphalt, pavement, grass, sand. Loose ground slides earlier but more gradually.
+	setSurface(i, kind)
+	{
+		if (this.surface[i] === kind) return; this.surface[i] = kind;
+		const g = [1.25, 1.12, 0.86, 0.68][kind] * this.spec.grip, loose = kind > 1, k = this.wheelSettings[i], lon = k.mLongitudinalFriction, lat = k.mLateralFriction;
+		lon.Clear(); lon.AddPoint(0, 0); lon.AddPoint(loose ? 0.14 : 0.07, 1.2 * g); lon.AddPoint(loose ? 0.6 : 0.25, g * (loose ? 1.05 : 0.92));
+		lat.Clear(); lat.AddPoint(0, 0); lat.AddPoint(loose ? 7 : 4, 1.2 * g); lat.AddPoint(loose ? 30 : 22, g * (loose ? 1.02 : 0.88));
+	}
+	// Air drag, downforce and the resistance of soft ground
+	resist(dt)
+	{
+		const [x, y, z] = this.velocity(), s = Math.hypot(x, y, z), soft = this.wheelState.reduce((a, w, i) => a + (w.contact ? [0, 0, 0.05, 0.16][Math.max(0, this.surface[i])] : 0), 0) / 4, k = this.spec.drag * s + soft * this.spec.mass;
+		if (s > 0.5) this.force(-x * k, -y * k - (this.grounded() ? this.spec.down * s * s : 0), -z * k);
+	}
 	setTuning(torque) { this.engine.mMaxTorque = this.spec.torque * torque; }
 	// throttle: -1..1, steer: -1 (left) .. 1 (right)
 	drive(throttle, steer, handbrake, dt)
@@ -177,12 +202,13 @@ export class Vehicle extends Tracked
 		this.controller.SetDriverInput(forward, this.steer, brake, handbrake ? 1 : 0);
 	}
 	park() { this.steer = 0; this.controller.SetDriverInput(0, 0, 0.3, 1); }
-	readWheels()
+	readWheels(detail = false)
 	{
 		this.wheels.forEach((w, i) =>
 		{
 			const s = this.wheelState[i];
 			s.steer = w.GetSteerAngle(); s.spin = w.GetRotationAngle(); s.y = this.spec.wheelY - w.GetSuspensionLength(); s.contact = w.HasContact();
+			if (detail && s.contact) { const p = w.GetContactPosition(); s.p[0] = p.GetX(); s.p[1] = p.GetY(); s.p[2] = p.GetZ(); s.speed = w.GetAngularVelocity() * this.spec.radius; }
 		});
 	}
 	grounded() { return this.wheelState.some(w => w.contact); }
@@ -240,5 +266,5 @@ export function castRay(x, y, z, dx, dy, dz)
 }
 
 export function optimize() { system.OptimizeBroadPhase(); }
-export function step(dt) { for (const b of bodyList) b.save(); jolt.Step(dt, 1); for (const b of bodyList) if (b.body.IsActive()) b.read(); }
+export function step(dt) { for (const b of bodyList) b.save(); jolt.Step(dt, 2); for (const b of bodyList) if (b.body.IsActive()) b.read(); }
 export const freeMemory = () => J.JoltInterface.prototype.sGetFreeMemory();

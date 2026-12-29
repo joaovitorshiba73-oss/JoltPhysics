@@ -5,7 +5,7 @@ import { SPECS } from './specs.js';
 // Merges coloured primitives into one geometry so that a whole prop is a single draw call
 export class Builder
 {
-	constructor() { this.p = []; this.n = []; this.c = []; this.uv = []; }
+	constructor() { this.p = []; this.n = []; this.c = []; this.uv = []; this.h = []; this.base = null; this.rect = null; }
 	add(geo, color = 0xffffff, matrix = null, jitter = null)
 	{
 		let g = geo.index ? geo.toNonIndexed() : geo.clone();
@@ -14,7 +14,7 @@ export class Builder
 		const c = new T.Color(color), n = g.attributes.position.count;
 		for (const v of g.attributes.position.array) this.p.push(v);
 		for (const v of g.attributes.normal.array) this.n.push(v);
-		for (let i = 0; i < n; ++i) { this.c.push(c.r, c.g, c.b); this.uv.push(g.attributes.uv ? g.attributes.uv.getX(i) : 0, g.attributes.uv ? g.attributes.uv.getY(i) : 0); }
+		for (let i = 0; i < n; ++i) { this.c.push(c.r, c.g, c.b); const a = g.attributes.uv ? g.attributes.uv.getX(i) : 0, b = g.attributes.uv ? g.attributes.uv.getY(i) : 0, r = this.rect; this.uv.push(r ? r[0] + a * (r[2] - r[0]) : a, r ? r[1] + b * (r[3] - r[1]) : b); }
 		return this;
 	}
 	box(w, h, d, x, y, z, color, ry = 0, rx = 0, rz = 0) { return this.add(new T.BoxGeometry(w, h, d), color, at(x, y, z, rx, ry, rz)); }
@@ -24,7 +24,21 @@ export class Builder
 	{
 		const n = new T.Vector3().subVectors(b, a).cross(new T.Vector3().subVectors(c, a)).normalize(), k = new T.Color(color);
 		for (const [v, s, t] of [[a, uv[0], uv[1]], [b, uv[2], uv[1]], [c, uv[2], uv[3]], [a, uv[0], uv[1]], [c, uv[2], uv[3]], [d, uv[0], uv[3]]])
-		{ this.p.push(v.x, v.y, v.z); this.n.push(n.x, n.y, n.z); this.c.push(k.r, k.g, k.b); this.uv.push(s, t); }
+		{ this.p.push(v.x, v.y, v.z); this.n.push(n.x, n.y, n.z); this.c.push(k.r, k.g, k.b); this.uv.push(s, t); if (this.base) this.h.push(v.y - this.base[0], this.base[1] - v.y); }
+		return this;
+	}
+	// Four corners with their own texture coordinates
+	poly(p, uv, color)
+	{
+		const n = new T.Vector3().subVectors(p[1], p[0]).cross(new T.Vector3().subVectors(p[2], p[0])).normalize(), k = new T.Color(color);
+		for (const i of [0, 1, 2, 0, 2, 3]) { this.p.push(p[i].x, p[i].y, p[i].z); this.n.push(n.x, n.y, n.z); this.c.push(k.r, k.g, k.b); this.uv.push(...uv[i]); }
+		return this;
+	}
+	// Textured card with a free normal, used for foliage. Colours are given per bottom and top edge.
+	card(c, right, up, n, low, high, r)
+	{
+		const a = new T.Color(low), b = new T.Color(high);
+		for (const [s, t] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) { const k = t < 0 ? a : b; this.p.push(c.x + right.x * s + up.x * t, c.y + right.y * s + up.y * t, c.z + right.z * s + up.z * t); this.n.push(n.x, n.y, n.z); this.c.push(k.r, k.g, k.b); this.uv.push(s < 0 ? r[0] : r[2], t < 0 ? r[1] : r[3]); }
 		return this;
 	}
 	build()
@@ -32,6 +46,7 @@ export class Builder
 		const g = new T.BufferGeometry();
 		g.setAttribute('position', new T.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(this.n, 3));
 		g.setAttribute('color', new T.Float32BufferAttribute(this.c, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(this.uv, 2));
+		if (this.h.length) g.setAttribute('aoH', new T.Float32BufferAttribute(this.h, 2));
 		return g;
 	}
 }
@@ -39,7 +54,7 @@ const e = new T.Euler(), q = new T.Quaternion(), one = new T.Vector3(1, 1, 1);
 export const at = (x, y, z, rx = 0, ry = 0, rz = 0) => new T.Matrix4().compose(new T.Vector3(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), one);
 
 export const propMat = new T.MeshLambertMaterial({ vertexColors: true });
-export const glassMat = new T.MeshPhongMaterial({ color: 0x16262e, shininess: 90, specular: 0x9fc4d4 });
+export const glassMat = new T.MeshStandardMaterial({ color: 0x1b2a31, roughness: 0.05, metalness: 0.55, envMapIntensity: 2.2 });
 export const headMat = new T.MeshLambertMaterial({ color: 0xfff6d8, emissive: 0xfff0c0, emissiveIntensity: 0.15 });
 export const tailMat = new T.MeshLambertMaterial({ color: 0xc81e1e, emissive: 0xff2010, emissiveIntensity: 0.15 });
 export const lampMat = new T.MeshLambertMaterial({ color: 0xfff1c9, emissive: 0xffd98a, emissiveIntensity: 0 });
@@ -51,7 +66,7 @@ const PROFILES = {
 	jipe: { ground: -0.85, w: 1.72, body: [[-1.84, -0.36], [-1.86, 0.34], [0.55, 0.38], [1.2, 0.36, 1.78, 0.28], [1.88, 0, 1.84, -0.36]], cab: [[-1.7, 0.32], [-1.66, 1.02], [0.12, 1.02], [0.56, 0.34]], roof: [-1.66, 0.12, 1.04], rack: true, spare: true },
 	besouro: { ground: -0.7, w: 1.52, body: [[-1.9, -0.3], [-2.0, 0.22, -1.2, 0.5], [-0.2, 0.42, 0.7, 0.36], [1.75, 0.34, 1.9, -0.3]], cab: [[-1.45, 0.3], [-0.95, 0.98, -0.2, 0.96], [0.45, 0.92, 0.85, 0.3]], roof: [-0.72, 0.18, 0.95] },
 	picape: { ground: -0.85, w: 1.86, body: [[-2.45, -0.36], [-2.47, 0.32], [0.9, 0.36], [1.7, 0.34, 2.38, 0.2], [2.48, -0.05, 2.44, -0.36]], cab: [[-0.72, 0.32], [-0.6, 0.98], [0.55, 0.98], [1.08, 0.34]], roof: [-0.6, 0.55, 1.0], bed: true },
-	raio: { ground: -0.6, w: 1.84, body: [[-2.12, -0.32], [-2.16, 0.24], [-1.2, 0.3], [0.6, 0.24], [1.6, 0.14, 2.14, -0.08], [2.2, -0.2, 2.12, -0.34]], cab: [[-1.45, 0.22], [-0.8, 0.62, -0.2, 0.62], [0.35, 0.6, 1.0, 0.2]], roof: [-0.62, 0.02, 0.6], wing: true },
+	raio: { ground: -0.6, w: 1.84, body: [[-2.12, -0.32], [-2.16, 0.24], [-1.2, 0.3], [0.6, 0.27], [1.65, 0.25, 2.14, 0.0], [2.2, -0.2, 2.12, -0.34]], cab: [[-1.45, 0.22], [-0.8, 0.62, -0.2, 0.62], [0.35, 0.6, 1.0, 0.2]], roof: [-0.62, 0.02, 0.6], wing: true },
 };
 
 function extrude(points, width, bevel)
@@ -87,7 +102,7 @@ function carGeometry(type)
 	for (const x of [-1, 1])
 	{
 		if (!f.wing) paint.box(0.05, ry - 0.3, 0.1, x * (W / 2 - 0.09), (ry + 0.34) / 2, (r0 + r1) / 2 - 0.05);
-		for (const z of s.axle) det.cyl(s.radius + 0.1, s.radius + 0.1, 0.34, x * (W / 2 - 0.155), f.ground + s.radius + 0.05, z, 0x101214, 18, 0, Math.PI / 2);
+		for (const z of s.axle) det.cyl(s.radius + 0.07, s.radius + 0.07, 0.34, x * (W / 2 - 0.155), f.ground + s.radius + 0.02, z, 0x101214, 18, 0, Math.PI / 2);
 		head.cyl(0.13, 0.13, 0.08, x * (W / 2 - 0.28), 0.04, front + 0.02, 0xffffff, 12, Math.PI / 2);
 		tail.box(0.26, 0.13, 0.06, x * (W / 2 - 0.25), 0.1, back - 0.04);
 		det.box(0.16, 0.12, 0.08, x * (W / 2 + 0.06), 0.42, f.cab[f.cab.length - 1].at(-2) - 0.25, 0x202427);
@@ -114,7 +129,7 @@ export const carGround = type => PROFILES[type].ground;
 export function makeCar(type, color)
 {
 	const g = carGeometry(type), s = SPECS[type], o = new T.Group();
-	const paint = new T.MeshPhongMaterial({ color, shininess: 70, specular: 0x555555 });
+	const paint = new T.MeshStandardMaterial({ color, roughness: 0.24, metalness: 0.3, envMapIntensity: 2.4 });
 	o.add(mesh(g.paint, paint), mesh(g.det), mesh(g.glass, glassMat), mesh(g.head, headMat, false), mesh(g.tail, tailMat, false));
 	o.wheels = [0, 1, 2, 3].map(i =>
 	{
@@ -167,51 +182,60 @@ export function makePerson({ skin = 0x9a6440, shirt = 0xffd23f, pants = 0x2b59c3
 }
 
 // ---- Vegetation -----------------------------------------------------------------------------
-const wobble = amt => pos => { for (let i = 0; i < pos.count; ++i) { const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), k = 1 + amt * Math.sin(x * 5.1 + z * 3.7) * Math.cos(y * 4.3 + x); pos.setXYZ(i, x * k, y * k, z * k); } };
+const LEAF = [0.004, 0.504, 0.496, 0.996], FROND = [0.504, 0.504, 0.996, 0.996], NEEDLE = [0.004, 0.004, 0.496, 0.496], BARK = [0.52, 0.02, 0.98, 0.48];
+const shade = (hex, k) => new T.Color(hex).multiplyScalar(k);
+const vec = (x, y, z) => new T.Vector3(x, y, z);
 
 function palmGeometry()
 {
-	const b = new Builder(), v = (x, y, z) => new T.Vector3(x, y, z);
+	const b = new Builder(); b.rect = BARK;
 	let x = 0, y = 0;
-	for (let i = 0; i < 6; ++i) { const dx = 0.05 + i * 0.05; b.cyl(0.17 - i * 0.012, 0.2 - i * 0.012, 1.18, x + dx / 2, y + 0.55, 0, i % 2 ? 0x8d7151 : 0x9b7f5c, 6, 0, -dx * 0.9); x += dx; y += 1.1; }
-	for (let i = 0; i < 9; ++i)
+	for (let i = 0; i < 7; ++i) { const dx = 0.03 + i * 0.045; b.cyl(0.15 - i * 0.009, 0.2 - i * 0.01, 1.02, x + dx / 2, y + 0.48, 0, shade(0xa88a66, 0.7 + i * 0.05), 7, 0, -dx); x += dx; y += 0.95; }
+	for (let i = 0; i < 4; ++i) b.ball(0.16, x + Math.cos(i * 1.6) * 0.24, y - 0.18, Math.sin(i * 1.6) * 0.24, 0x7a5a2c);
+	for (let i = 0; i < 13; ++i)	// Two leaf blades per frond, folded along the rib
 	{
-		const a = i / 9 * Math.PI * 2 + 0.2, ca = Math.cos(a), sa = Math.sin(a), up = i % 2 ? 0.5 : 0.95;
-		let prev = null;
-		for (let s = 0; s <= 4; ++s)
+		const a = i * 2.4, ca = Math.cos(a), sa = Math.sin(a), up = 0.35 + (i % 4) * 0.42, len = 3.5 - (i % 3) * 0.3; let prev = null;
+		for (let s = 0; s <= 5; ++s)
 		{
-			const t = s / 4, r = t * 3.1, h = y + up * Math.sin(t * 2.0) * 1.1 - t * t * 1.9, w = 0.5 * Math.sin(Math.PI * (0.12 + t * 0.84));
-			const c = v(x + ca * r, h, sa * r), l = v(c.x - sa * w, h - w * 0.55, c.z + ca * w), m = v(c.x + sa * w, h - w * 0.55, c.z - ca * w);
-			if (prev) { const col = i % 2 ? 0x4c9a3f : 0x62b04a; b.quad(prev.l, l, c, prev.c, col).quad(prev.c, c, m, prev.m, col); }
-			prev = { c, l, m };
+			const t = s / 5, r = t * len * (0.82 + 0.1 * (i % 2)), h = y + up * Math.sin(t * 2.1) * 1.15 - t * t * (2.1 - up * 0.5), w = 0.78, c = vec(x + ca * r, h, sa * r), side = k => vec(c.x - sa * w * k, h - 0.34, c.z + ca * w * k), q = { c, l: side(1), m: side(-1), t };
+			if (prev) { const V = k => 0.504 + k * 0.49, col = shade(0xd9ecc0, 0.6 + t * 0.45); b.poly([prev.l, q.l, q.c, prev.c], [[0.504, V(prev.t)], [0.504, V(t)], [0.75, V(t)], [0.75, V(prev.t)]], col).poly([prev.c, q.c, q.m, prev.m], [[0.75, V(prev.t)], [0.75, V(t)], [0.996, V(t)], [0.996, V(prev.t)]], col); }
+			prev = q;
 		}
 	}
-	for (let i = 0; i < 3; ++i) b.ball(0.17, x + Math.cos(i * 2.1) * 0.24, y - 0.15, Math.sin(i * 2.1) * 0.24, 0x7a5a2c);
+	return softNormals(b, vec(x, y - 1.6, 0), y - 0.6);
+}
+
+// Foliage is lit as one round volume instead of as separate flat cards
+function softNormals(b, centre, from)
+{
+	for (let i = 0; i < b.p.length; i += 3) if (b.uv[i / 3 * 2] < 0.5 || b.uv[i / 3 * 2 + 1] > 0.5) { const n = vec(b.p[i] - centre.x, b.p[i + 1] - centre.y, b.p[i + 2] - centre.z).normalize(); if (b.p[i + 1] > from - 3) { b.n[i] = n.x; b.n[i + 1] = n.y; b.n[i + 2] = n.z; } }
 	return b.build();
+}
+
+function crown(b, blobs, count, size, rect, tint, seed)
+{
+	let s = seed; const R = () => (s = (s * 16807) % 2147483647) / 2147483647, low = Math.min(...blobs.map(o => o[1] - o[3])), top = Math.max(...blobs.map(o => o[1] + o[3]));
+	for (const [x, y, z, r, flat] of blobs) for (let i = 0; i < count; ++i)
+	{
+		const cy = 1 - 2 * (i + 0.5) / count, sr = Math.sqrt(1 - cy * cy), a = i * 2.4 + seed, n = vec(Math.cos(a) * sr, cy, Math.sin(a) * sr), c = vec(x + n.x * r * 0.62, y + n.y * r * 0.62 * flat, z + n.z * r * 0.62);
+		const right = vec(-Math.sin(a) + (R() - 0.5) * 0.7, (R() - 0.5) * 0.8, Math.cos(a) + (R() - 0.5) * 0.7).normalize(), up = vec(0, 0, 0).crossVectors(right, n).normalize(), k = r * size * (0.85 + R() * 0.3);
+		if (up.y < 0) up.negate(); const li = v => shade(tint, 0.3 + 0.95 * Math.min(1, Math.max(0, (v - low) / (top - low))) + R() * 0.08); b.card(c, right.multiplyScalar(k), up.clone().multiplyScalar(k), n, li(c.y - k * 0.6), li(c.y + k * 0.6), rect);
+	}
+	return softNormals(b, vec(0, low - 0.4, 0), low);
 }
 
 function leafyGeometry()
 {
-	const b = new Builder();
-	b.cyl(0.16, 0.28, 2.6, 0, 1.3, 0, 0x6b4a33, 6).cyl(0.08, 0.13, 1.5, 0.5, 2.7, 0, 0x6b4a33, 5, 0, -0.7);
-	for (const [x, y, z, r, c] of [[0, 4.3, 0, 1.75, 0x4f9440], [1.25, 3.6, 0.4, 1.2, 0x43833a], [-1.1, 3.7, 0.7, 1.25, 0x5aa348], [0.1, 3.5, -1.2, 1.2, 0x3d7a37], [-0.2, 5.4, 0.2, 1.05, 0x69b352]])
-		b.add(new T.IcosahedronGeometry(r, 1), c, at(x, y, z, x, y, 0).scale(new T.Vector3(1, 0.82, 1)), wobble(0.09));
-	return b.build();
+	const b = new Builder(); b.rect = BARK;
+	b.cyl(0.17, 0.32, 2.7, 0, 1.3, 0, 0x7d5c44, 8).cyl(0.09, 0.15, 1.9, 0.55, 3, 0, 0x7d5c44, 6, 0, -0.7).cyl(0.08, 0.14, 1.8, -0.45, 3, 0.3, 0x7d5c44, 6, 0.25, 0.65);
+	return crown(b, [[0, 4.5, 0, 1.75, 0.85], [1.3, 3.8, 0.4, 1.3, 0.85], [-1.2, 3.9, 0.7, 1.3, 0.85], [0.1, 3.7, -1.3, 1.3, 0.85], [-0.2, 5.5, 0.1, 1.15, 0.85]], 13, 0.74, LEAF, 0xc9e8a4, 7);
 }
 
 function araucariaGeometry()
 {
-	const b = new Builder();
-	b.cyl(0.14, 0.3, 8, 0, 4, 0, 0x6f5341, 7);
-	for (const [y, r, c] of [[5.4, 1.5, 0x2f6b45], [6.7, 2.2, 0x357850], [7.9, 2.7, 0x3f8658]])
-		for (let i = 0; i < 8; ++i)
-		{
-			const a = i / 8 * Math.PI * 2 + y;
-			b.cyl(0.03, 0.06, r, Math.cos(a) * r / 2, y + 0.18, Math.sin(a) * r / 2, 0x5b4636, 4, Math.sin(a) * 1.35, -Math.cos(a) * 1.35);
-			b.add(new T.IcosahedronGeometry(0.62, 0), c, at(Math.cos(a) * r, y + 0.5, Math.sin(a) * r, a).scale(new T.Vector3(1.15, 0.6, 1.15)));
-		}
-	b.add(new T.IcosahedronGeometry(1, 1), 0x3f8658, at(0, 8.5, 0).scale(new T.Vector3(1.5, 0.5, 1.5)));
-	return b.build();
+	const b = new Builder(); b.rect = BARK; b.cyl(0.14, 0.32, 8.2, 0, 4.1, 0, 0x7a5f4c, 8); const blobs = [];
+	for (const [y, r, m] of [[5.6, 1.5, 5], [6.8, 2.2, 7], [7.9, 2.7, 9]]) for (let i = 0; i < m; ++i) { const a = i / m * Math.PI * 2 + y; b.cyl(0.03, 0.07, r, Math.cos(a) * r / 2, y + 0.1, Math.sin(a) * r / 2, 0x6b5442, 5, Math.sin(a) * 1.35, -Math.cos(a) * 1.35); blobs.push([Math.cos(a) * r, y + 0.45, Math.sin(a) * r, 0.85, 0.6]); }
+	blobs.push([0, 8.5, 0, 1.2, 0.5]); return crown(b, blobs, 5, 0.85, NEEDLE, 0x9fd6b0, 5);
 }
 export const treeGeometries = () => [palmGeometry(), leafyGeometry(), araucariaGeometry()];
 
@@ -229,8 +253,8 @@ export const barrelGeometry = () => new Builder().cyl(0.36, 0.36, 1, 0, 0, 0, 0x
 export const coneGeometry = () => new Builder().cyl(0.04, 0.2, 0.66, 0, 0.02, 0, 0xff6a2b, 12).cyl(0.1, 0.145, 0.16, 0, 0.06, 0, 0xffffff, 12).box(0.5, 0.06, 0.5, 0, -0.32, 0, 0xe85a1f).build();
 export function ballGeometry()
 {
-	const g = new T.SphereGeometry(0.45, 20, 14).toNonIndexed(), c = [], K = [0xffffff, 0xff5a3c, 0xffd23f, 0x20a39e, 0xffffff, 0x2b59c3].map(k => new T.Color(k));
-	for (let i = 0; i < g.attributes.position.count; ++i) { const k = K[Math.min(5, Math.floor(g.attributes.uv.getX(i - i % 3) * 5.99))]; c.push(k.r, k.g, k.b); }
+	const g = new T.SphereGeometry(0.45, 24, 14).toNonIndexed(), c = [], K = [0xffffff, 0xff5a3c, 0xffd23f, 0x20a39e, 0xffffff, 0x2b59c3].map(k => new T.Color(k));
+	for (let i = 0; i < g.attributes.position.count; ++i) { const k = K[Math.min(5, Math.floor([0, 1, 2].reduce((a, k) => a + g.attributes.uv.getX(i - i % 3 + k) / 3, 0) * 5.99))]; c.push(k.r, k.g, k.b); }
 	g.setAttribute('color', new T.Float32BufferAttribute(c, 3));
 	return g;
 }

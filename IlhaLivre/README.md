@@ -6,7 +6,8 @@ It uses the published [JoltPhysics.js](https://github.com/jrouwe/JoltPhysics.js)
 
 - `web/js/world.js`: island generation (heights, roads, town, trees, races). Pure data.
 - `web/js/physics.js`: height field, vehicles, `CharacterVirtual`, ray casts.
-- `web/js/scene.js`, `models.js`: rendering. All models and textures are made in code.
+- `web/js/scene.js`, `town.js`, `models.js`, `textures.js`: rendering. All models and textures are made in code.
+- `web/js/post.js`: ambient occlusion, bloom and grading (skipped by the lightest graphics setting). `effects.js`: smoke, dust and skid marks.
 - `web/js/main.js`: game loop, missions, garage, maps and menus.
 - `android/`: full screen WebView host that serves `web/` from the APK, so the game works offline.
 
