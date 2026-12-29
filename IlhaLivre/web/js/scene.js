@@ -4,13 +4,14 @@ import * as W from './world.js';
 import * as M from './models.js';
 import * as X from './textures.js';
 import * as Town from './town.js';
+import { mirror, pbr } from './materials.js';
 
 const { N, CELL, HALF, heights, clamp, lerp, smooth, heightAt } = W;
 export const scene = new T.Scene();
 export const uniforms = { uTime: { value: 0 }, uNoise: { value: null }, uRoad: { value: null }, uHeight: { value: null }, uSun: { value: new T.Vector3(0, 1, 0) }, uSunColor: { value: new T.Color() }, uTop: { value: new T.Color() }, uHorizon: { value: new T.Color() }, uNight: { value: 0 }, uDetail: { value: null }, uAoWorld: { value: null }, uAoTown: { value: null } };
 export const sun = new T.DirectionalLight(0xffffff, 3), hemi = new T.HemisphereLight(0xbfe3ff, 0x8a7a55, 1.2);
 const chunks = [], treeCells = [], spinning = [];
-let sky, water, beam, glow, pools, grass, groundMat, posts, bulbs, envScene, pmrem, envRT, envHour = -9;
+let sky, water, beam, glow, pools, grass, groundMat, posts, bulbs, envScene, pmrem, envRT, envHour = -9, skyPlain;
 
 function dataTexture(data, size, format, type, mip, wrap)
 {
@@ -34,7 +35,7 @@ function textures()
 
 function terrain()
 {
-	const mat = groundMat = new T.MeshLambertMaterial();
+	const mat = groundMat = new T.MeshStandardMaterial({ metalness: 0 });
 	mat.onBeforeCompile = s =>
 	{
 		Object.assign(s.uniforms, uniforms);
@@ -42,7 +43,7 @@ function terrain()
 		s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 			precision highp sampler2DArray;
 			varying vec3 vW; varying vec3 vN; uniform sampler2D uNoise, uRoad, uAoWorld, uAoTown; uniform sampler2DArray uDetail;
-			float gHeight, gNear, gOcc;
+			float gHeight, gNear, gOcc, gRough;
 			vec3 C(float r, float g, float b) { return pow(vec3(r, g, b) / 255.0, vec3(2.2)); }
 			vec4 D(float layer, vec2 uv, float far) { vec4 a = texture(uDetail, vec3(uv, layer)), b = texture(uDetail, vec3(uv.yx * 0.19 + 0.37, layer)); return mix(a, b, 0.25 + 0.5 * far); }
 			vec3 tint(vec3 c, vec4 d, float k) { return c * mix(vec3(1.0), d.rgb * 2.0, k); }`)
@@ -60,6 +61,7 @@ function terrain()
 			vec3 rockC = tint(mix(C(132., 112., 96.), C(174., 152., 130.), n1.b), dR, 1.0); rockC *= 0.72 + 0.56 * smoothstep(0.2, 0.75, dR.a);
 			float mg = smoothstep(3.0, 4.6, vW.y + (det - 0.5) * 3.0 + (dG.a - 0.5) * 0.8), mr = 1.0 - smoothstep(0.7, 0.82, up + (det - 0.5) * 0.16 - (dR.a - 0.5) * 0.12);
 			vec3 col = mix(mix(sandC, grassC, mg), rockC, mr); gHeight = mix(mix(dS.a * 0.03, dG.a * 0.035, mg), dR.a * 0.9, mr);
+			float wet = 1.0 - smoothstep(-0.3, 0.7, vW.y + n2.r * 0.4); gRough = mix(mix(mix(0.95, 0.24, wet), 0.93, mg), 0.84 - 0.16 * dR.a, mr);
 			vec4 rd = texture2D(uRoad, (vW.xz + ${HALF.toFixed(1)} + 0.5) / ${(2 * HALF).toFixed(1)});
 			float sd = (rd.r * 255.0 - 128.0) / 11.5, d = rd.g * 255.0 / 23.0, aa = max(fwidth(vW.x) + fwidth(vW.z), 0.04) * 0.7;
 			float pave = smoothstep(0.35, 0.45, rd.a) * (1.0 - smoothstep(0.62, 0.72, rd.a));
@@ -68,7 +70,7 @@ function terrain()
 			float wv = fract((bw.y + sin(bw.x * 1.047) * 0.62) / 2.2), wa = clamp(aa / 1.1, 0.02, 0.5), mosaic = smoothstep(0.5 - wa, 0.5 + wa, wv) * (1.0 - smoothstep(1.0 - wa, 1.0, wv));
 			paveC = mix(paveC, tint(mix(C(226., 220., 206.), C(52., 54., 58.), mosaic), D(4.0, vW.xz / 0.9, far * 0.6), 0.9), walk); pave = max(pave, walk);
 			paveC = mix(paveC, C(188., 182., 170.) * (0.85 + 0.2 * n1.g), smoothstep(0.55, 0.35, up));
-			col = mix(col, paveC, pave); gHeight = mix(gHeight, dP.a * 0.02, pave);
+			col = mix(col, paveC, pave); gHeight = mix(gHeight, dP.a * 0.02, pave); gRough = mix(gRough, mix(0.8, 0.5, walk) + (n1.r - 0.5) * 0.3 - (dP.a - 0.5) * 0.15, pave);
 			vec3 asph = tint(C(101., 100., 99.) * (0.86 + 0.26 * n1.b), dA, 0.95); asph *= 1.0 - 0.2 * smoothstep(0.55, 0.75, n2.g) * step(0.45, n1.g);
 			float run = smoothstep(0.85, 0.95, rd.a), wear = 0.72 + 0.28 * smoothstep(0.3, 0.55, n1.r + dA.a * 0.2);
 			col = mix(col, asph * 1.1, run);
@@ -80,13 +82,16 @@ function terrain()
 			float tyre = (exp(-pow((abs(abs(sd) - 2.3) - 0.8) * 2.6, 2.0))) * 0.12 + smoothstep(4.6, 5.0, d) * 0.3;
 			vec3 roadC = asph * (1.0 - tyre); roadC = mix(roadC, vec3(0.7), edge * 0.8 * wear); roadC = mix(roadC, C(240., 184., 44.), mid * wear);
 			col = mix(col, roadC, road); gHeight = mix(gHeight, dA.a * 0.014, max(road, run));
+			float polish = exp(-pow((abs(abs(sd) - 2.3) - 0.8) * 2.0, 2.0)), oldPatch = smoothstep(0.55, 0.75, n2.g) * step(0.45, n1.g);		// Tyres polish the wheel tracks, repairs are smoother tar
+			gRough = mix(gRough, 0.84 + (n1.b - 0.5) * 0.24 + (dA.a - 0.5) * 0.2 - polish * 0.2 * road - oldPatch * 0.18 - max(edge * 0.8, mid) * wear * 0.2 * road, max(road, run)); gRough = clamp(gRough, 0.15, 1.0);
 			vec2 at = (vW.xz - vec2(${W.TOWN.x.toFixed(1)}, ${W.TOWN.z.toFixed(1)})) / ${X.AO_TOWN.toFixed(1)} + 0.5; float inT = step(0.0, min(at.x, at.y)) * step(max(at.x, at.y), 1.0);
 			gOcc = mix(texture2D(uAoWorld, (vW.xz + ${HALF.toFixed(1)}) / ${(2 * HALF).toFixed(1)}).r, texture2D(uAoTown, at).r, inT) * mix(1.0, 0.7 + 0.45 * dG.a, mg * (1.0 - max(max(road, run), pave)) * (1.0 - far));
 			diffuseColor.rgb = col;`)
+			.replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;')
 			.replace('#include <normal_fragment_maps>', `
 			vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float dt0 = dot(sx, r1);
 			vec2 dh = clamp(vec2(dFdx(gHeight), dFdy(gHeight)), -0.05, 0.05) * gNear; vec3 sg = (dh.x * r1 + dh.y * r2) * sign(dt0) / max(abs(dt0), 1e-9); normal = normalize(normal - sg * min(1.0, 0.55 / max(length(sg), 1e-5)));`)
-			.replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= gOcc; reflectedLight.directDiffuse *= mix(1.0, gOcc, 0.35);');
+			.replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= gOcc; reflectedLight.directDiffuse *= mix(1.0, gOcc, 0.35); reflectedLight.indirectSpecular *= gOcc;');
 	};
 	const Q = 32, S = Q + 1, count = Math.ceil((N - 1) / Q);
 	const makeIndex = step =>
@@ -174,7 +179,7 @@ function skyAndSea()
 			}` }));
 	water.renderOrder = 1; scene.add(water);
 	const em = sky.material.clone(); em.uniforms = uniforms; em.fragmentShader = em.fragmentShader.replace('gl_FragColor = vec4(c, 1.0);', 'if (vD.y < 0.0) c = mix(uHorizon, uHorizon * vec3(0.32, 0.34, 0.26), smoothstep(0.0, 0.12, -d.y)); gl_FragColor = vec4(min(c, vec3(8.0)), 1.0);');
-	envScene = new T.Scene(); const es = new T.Mesh(new T.SphereGeometry(50, 32, 20), em); envScene.add(es);
+	skyPlain = em; envScene = new T.Scene(); const es = new T.Mesh(new T.SphereGeometry(50, 32, 20), em); envScene.add(es);
 }
 
 function town()
@@ -226,7 +231,7 @@ function vegetation()
 {
 	const wind = m => { m.onBeforeCompile = s => { s.uniforms.uTime = uniforms.uTime; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\nfloat ph = instanceMatrix[3].x * 0.13 + instanceMatrix[3].z * 0.09; float bend = position.y * position.y * 0.0016; transformed.x += sin(uTime * 1.3 + ph + position.x * 0.4) * bend; transformed.z += cos(uTime * 1.1 + ph + position.z * 0.4) * bend;\n#endif'); }; return m; };
 	const leaves = m => { const f = m.onBeforeCompile; m.onBeforeCompile = s => { f(s); s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(normalize(vNormal) + (viewMatrix * vec4(0.0, 0.75, 0.0, 0.0)).xyz);'); }; return m; };
-	const geos = M.treeGeometries(), mat = leaves(wind(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, map: X.leafAtlas(), alphaTest: 0.36 }))), cells = new Map(), size = 170, c = new T.Color(), R = W.rng(8);
+	const geos = M.treeGeometries(), mat = leaves(wind(new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, map: X.leafAtlas(), alphaTest: 0.36, roughness: 0.72 }))), cells = new Map(), size = 170, c = new T.Color(), R = W.rng(8);
 	for (const t of W.trees) { const k = `${Math.floor(t.x / size)},${Math.floor(t.z / size)},${t.type}`; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(t); }
 	for (const list of cells.values())
 	{
@@ -237,7 +242,7 @@ function vegetation()
 	const b = new M.Builder(), v = (x, y, z) => new T.Vector3(x, y, z);
 	for (let i = 0; i < 5; ++i) { const a = i * 1.3, r = 0.08 + i * 0.05, x = Math.cos(a) * r, z = Math.sin(a) * r, w = 0.05, t = v(x * 2.6, 0.26 + (i % 3) * 0.09, z * 2.6), l = v(x - w * Math.sin(a), -0.05, z + w * Math.cos(a)), r2 = v(x + w * Math.sin(a), -0.05, z - w * Math.cos(a)), k = i % 2 ? 0xa9b868 : 0x93a85a; b.quad(l, r2, t, t, k).quad(r2, l, t, t, k); const dark = b.c.length - 36; for (let q = 0; q < 12; ++q) if (b.p[(dark / 3 + q) * 3 + 1] < 0) for (let h = 0; h < 3; ++h) b.c[dark + q * 3 + h] *= 0.7; }
 	const gg = b.build(), n = gg.attributes.normal; for (let i = 0; i < n.count; ++i) n.setXYZ(i, 0, 1, 0);
-	grass = new T.InstancedMesh(gg, wind(new T.MeshLambertMaterial({ vertexColors: true })), 2600); grass.frustumCulled = false; grass.receiveShadow = true; scene.add(grass);
+	grass = new T.InstancedMesh(gg, wind(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })), 2600); grass.frustumCulled = false; grass.receiveShadow = true; scene.add(grass);
 }
 
 let lampParts;
@@ -299,7 +304,35 @@ export function updateEnv(renderer)
 	const old = envRT; envRT = pmrem.fromScene(envScene, 0, 0.1, 200); scene.environment = envRT.texture; scene.environmentIntensity = 0.42; old?.dispose();
 }
 
-export const quality = { trees: 480, grass: true, lod: 1, shadow: 1024, range: 58 };
+// Captures what surrounds the player into a small cube map, one side at a time, for smooth surfaces to reflect.
+// The lightest quality setting reflects the sky alone.
+const cubes = [], shot = { face: -1, at: new T.Vector3(1e9, 0, 0), hour: -9, sky: false, tick: 0 }; let cubeCam;
+function shootFace(renderer, hidden)
+{
+	const target = cubes[1], tex = target.texture, i = shot.face, was = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate, seen = hidden.map(o => o.visible), mat = sky.material;
+	if (shot.sky) cubeCam.position.set(0, 0, 0); else { cubeCam.position.copy(shot.at); hidden.forEach(o => o.visible = false); sky.position.copy(shot.at); sky.scale.setScalar(0.2); sky.material = skyPlain; renderer.shadowMap.autoUpdate = false; }
+	cubeCam.updateMatrixWorld(); tex.generateMipmaps = i === 5; renderer.setRenderTarget(target, i); renderer.clear(); renderer.render(shot.sky ? envScene : scene, cubeCam.children[i]); tex.generateMipmaps = true;
+	renderer.setRenderTarget(was); renderer.shadowMap.autoUpdate = auto; sky.scale.setScalar(1); sky.material = mat; if (!shot.sky) hidden.forEach((o, k) => o.visible = seen[k]);
+	if (++shot.face === 6) { shot.face = -1; cubes.reverse(); mirror.uEnvB.value = cubes[0].texture; mirror.uEnvMix.value = 0; }
+}
+export function updateMirror(renderer, dt, focus, hidden)
+{
+	const first = !cubes.length, only = quality.mirror === 0;
+	if (first)
+	{
+		for (let i = 0; i < 2; ++i) cubes.push(new T.WebGLCubeRenderTarget(128, { type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter }));
+		cubeCam = new T.CubeCamera(0.4, 450, cubes[0]); cubeCam.coordinateSystem = renderer.coordinateSystem; cubeCam.updateCoordinateSystem();
+	}
+	if (mirror.uEnvMix.value < 1) { mirror.uEnvMix.value = Math.min(1, mirror.uEnvMix.value + dt * 6); if (mirror.uEnvMix.value === 1) mirror.uEnvA.value = mirror.uEnvB.value; return; }	// The old capture is free again once the blend is done
+	if (shot.face < 0 && (first || only !== shot.sky || Math.abs(env.hour - shot.hour) > 0.2 || (!only && Math.hypot(focus.x - shot.at.x, focus.y + 0.6 - shot.at.y, focus.z - shot.at.z) > quality.mirror)))
+	{ shot.face = 0; shot.sky = only; shot.hour = env.hour; shot.at.set(focus.x, focus.y + 0.6, focus.z); }
+	if (shot.face < 0) return;
+	if (first) { while (shot.face >= 0) shootFace(renderer, hidden); mirror.uEnvA.value = mirror.uEnvB.value; mirror.uEnvMix.value = 1; }
+	else if (++shot.tick % quality.mirrorEvery === 0) shootFace(renderer, hidden);
+}
+export const mirrorHidden = () => [grass, glow, beam];
+
+export const quality = { mirror: 6, mirrorEvery: 2, trees: 480, grass: true, lod: 1, shadow: 1024, range: 58 };
 let tick = 0;
 export function update(dt, focus, camera)
 {

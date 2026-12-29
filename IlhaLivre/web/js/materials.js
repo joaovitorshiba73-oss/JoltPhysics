@@ -1,0 +1,101 @@
+// Physically based surfaces. Every part has a base colour plus the roughness and metalness of what it is made of.
+import * as T from 'three';
+import { tileNoise } from './textures.js';
+
+// Roughness, metalness, grain (0 none, 1 woven cloth, 2 leather, 3 rubber)
+export const SURFACES = {
+	chrome: [0.07, 1, 0], alloy: [0.27, 1, 0], steel: [0.44, 1, 0], brass: [0.3, 1, 0], galvanised: [0.55, 0.85, 0],
+	enamel: [0.3, 0, 0], painted: [0.55, 0, 0], plastic: [0.46, 0, 0], ceramic: [0.24, 0, 0], glazing: [0.06, 0.2, 0],
+	rubber: [0.88, 0, 3], leather: [0.42, 0, 2], cloth: [0.94, 0, 1], canvas: [0.86, 0, 1], skin: [0.5, 0, 0], hair: [0.62, 0, 0],
+	wood: [0.74, 0, 0], thatch: [0.95, 0, 0], plaster: [0.9, 0, 0], stone: [0.8, 0, 0], leaf: [0.68, 0, 0], soil: [0.97, 0, 0],
+};
+
+// The set dressing uses one colour per material, so the colour tells what a part is made of
+const PALETTE = {
+	wood: [0x9a6a42, 0x9b6f47, 0xaa7d53, 0x5e4630, 0x6e5238, 0x6e4a2c, 0x8a5a36, 0xa77a50, 0x6b3f25, 0x6b4327, 0x7a4b2a, 0xc48a4d, 0x9a6531, 0xd9b98a],
+	steel: [0x4a5257, 0x77807f], galvanised: [0xcccccc, 0xdfe2e0, 0xb9bec2], brass: [0xd9a441], painted: [0x3c464b, 0x2f383d, 0x39444a, 0x5b6d74, 0x2f7f5a, 0x24513f],
+	enamel: [0xf4f1e6, 0xe9e5d8, 0xd9412f, 0xf2f4f5, 0xe4e7e9, 0xf7f7f7], glazing: [0x2b3a42, 0xbfe6ef, 0x9fc3c9, 0x22343d, 0x46b5c4, 0x3a7ca5], ceramic: [0x2f7f86],
+	canvas: [0xc93d2a, 0xf7f1e4, 0x1f7f7a, 0xd99a1c, 0x2b56b0, 0xff5a3c, 0xffd23f, 0x20a39e, 0xe85a9b], plastic: [0x3a76b0, 0x2f659a, 0xe6e8e6, 0xf2f2f2], rubber: [0x23282a],
+	stone: [0x8f8576, 0xd8cfbf, 0xe9e1d2, 0xcfc6b6, 0x9c958a, 0xe0d8c8, 0xfaf6ec], thatch: [0xc99c5c, 0xb58746], leaf: [0x4f9440, 0x67ab4b], soil: [0x4b3a2c, 0xb5653f, 0xa9533a, 0xb5532f],
+	plaster: [0xefe8da, 0xe9e4d8, 0xd9d4c8, 0xd6d1c5, 0xb9ab95, 0xe8dfcf, 0xc9b79f, 0x9d968a, 0xd8d0c0, 0xb9b1a2, 0xfffaf0, 0xf1e6cf],
+};
+const byColor = new Map(Object.entries(PALETTE).flatMap(([name, list]) => list.map(c => [c, SURFACES[name]])));
+export const surfaceOf = color => byColor.get(color) ?? SURFACES.painted;
+
+// Two captures of the surroundings that are blended when a new one is ready (see scene.js)
+export const mirror = { uEnvA: { value: null }, uEnvB: { value: null }, uEnvMix: { value: 1 }, uWear: { value: null } };
+
+function wearTexture()
+{
+	const s = 256, d = new Uint8Array(s * s * 4), a = tileNoise(s, 4, 6, 71), b = tileNoise(s, 48, 3, 72);
+	for (let i = 0; i < s * s; ++i) { d[i * 4] = a[i] * 255; d[i * 4 + 1] = b[i] * 255; d[i * 4 + 3] = 255; }
+	const t = new T.DataTexture(d, s, s); t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
+	return t;
+}
+
+// Adds local reflections to a standard material.
+// wear: uneven roughness from noise. parts: roughness and metalness per vertex. glass: reflections stay visible on see-through panes.
+export function pbr(m, name, { wear = false, parts = false, glass = false, strength = 0.85 } = {})
+{
+	const before = m.onBeforeCompile, D = m.defines ??= {}; if (wear) D.WEAR = ''; if (parts) D.PARTS = ''; if (glass) D.PANE = ''; D.MIRROR = strength.toFixed(2);
+	m.customProgramCacheKey = () => `pbr-${name}`;
+	m.onBeforeCompile = (s, r) =>
+	{
+		before?.call(m, s, r); mirror.uWear.value ??= wearTexture(); Object.assign(s.uniforms, mirror);
+		s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
+			#ifdef WEAR
+			varying vec3 vO, vON;
+			#endif
+			#ifdef PARTS
+			attribute vec3 surf; varying vec3 vS;
+			#endif`).replace('#include <begin_vertex>', `#include <begin_vertex>
+			#ifdef WEAR
+			vO = position; vON = normal;
+			#ifdef USE_INSTANCING
+			vO += instanceMatrix[3].xyz * 0.37;
+			#endif
+			#endif
+			#ifdef PARTS
+			vS = surf;
+			#endif`);
+		s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+			uniform samplerCube uEnvA, uEnvB; uniform float uEnvMix;
+			vec3 surroundings(vec3 v, vec3 n, float r) {
+				vec3 d = inverseTransformDirection(normalize(mix(reflect(-v, n), n, r * r)), viewMatrix); float l = r * (1.7 - 0.7 * r) * 6.0;
+				return min(mix(textureLod(uEnvA, d, l).rgb, textureLod(uEnvB, d, l).rgb, uEnvMix), vec3(10.0));
+			}
+			#ifdef WEAR
+			varying vec3 vO, vON; uniform sampler2D uWear; vec2 wn; float grime;
+			#endif
+			#ifdef PARTS
+			varying vec3 vS;
+			#endif`)
+			.replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\nradiance = surroundings(geometryViewDir, geometryNormal, material.roughness) * MIRROR;');
+		if (wear) s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+			vec3 tw = pow(abs(normalize(vON)), vec3(4.0)); tw /= tw.x + tw.y + tw.z;
+			wn = texture2D(uWear, vO.zy * 0.45).rg * tw.x + texture2D(uWear, vO.xz * 0.45).rg * tw.y + texture2D(uWear, vO.xy * 0.45).rg * tw.z;
+			grime = smoothstep(0.5, 0.8, wn.r);
+			diffuseColor.rgb *= 1.0 - 0.12 * grime + (wn.g - 0.5) * 0.1;`)
+			.replace('#include <roughnessmap_fragment>', `
+			#ifdef PARTS
+			float base = vS.x > 0.0 ? vS.x : 0.5;
+			#else
+			float base = roughness;
+			#endif
+			float roughnessFactor = clamp(base * (0.8 + 0.4 * wn.g) + (wn.r - 0.5) * 0.16 * base + grime * 0.11, 0.04, 1.0);`)
+			.replace('#include <metalnessmap_fragment>', `
+			#ifdef PARTS
+			float metalnessFactor = vS.y * (1.0 - 0.25 * grime);
+			#else
+			float metalnessFactor = metalness * (1.0 - 0.4 * grime);
+			#endif`);
+		if (parts) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `
+			float gk = step(0.5, vS.z) * (1.0 - smoothstep(5.0, 14.0, length(vViewPosition))), gs = vS.z > 1.5 ? 5.0 : 9.0;
+			float gh = (texture2D(uWear, vO.zy * gs).g * tw.x + texture2D(uWear, vO.xz * gs).g * tw.y + texture2D(uWear, vO.xy * gs).g * tw.z) * 0.004;
+			vec3 gx = dFdx(-vViewPosition), gy = dFdy(-vViewPosition), g1 = cross(gy, normal), g2 = cross(normal, gx); float gd = dot(gx, g1);
+			vec3 gg = (dFdx(gh) * g1 + dFdy(gh) * g2) * sign(gd) / max(abs(gd), 1e-9); normal = normalize(normal - gg * gk * min(1.0, 0.5 / max(length(gg), 1e-5)));`)
+			.replace('#include <aomap_fragment>', 'if (vS.z > 0.5 && vS.z < 1.5) { float fz = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0); reflectedLight.indirectDiffuse *= 1.0 + 0.6 * fz; }	// Light caught by the fibres of cloth');
+		if (glass) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'diffuseColor.a = clamp(diffuseColor.a + dot(reflectedLight.directSpecular + reflectedLight.indirectSpecular, vec3(0.5)), 0.0, 0.96);\n#include <opaque_fragment>');
+	};
+	return m;
+}

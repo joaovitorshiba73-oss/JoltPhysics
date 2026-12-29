@@ -3,6 +3,7 @@ import * as T from 'three';
 import * as W from './world.js';
 import * as M from './models.js';
 import * as X from './textures.js';
+import { pbr } from './materials.js';
 
 export const facadeMats = [];
 const v = (x, y, z) => new T.Vector3(x, y, z);
@@ -18,12 +19,12 @@ function facadeMaterial(set)
 			.replace('#include <color_fragment>', 'float occ = mix(0.42, 1.0, smoothstep(-0.2, 2.4, vH.x)) * mix(0.55, 1.0, smoothstep(0.0, 1.3, vH.y)); diffuseColor.rgb *= mix(vec3(1.0), vColor.rgb, tx.a) * mix(vec3(0.62, 0.55, 0.46), vec3(1.0), smoothstep(-0.1, 0.9, vH.x + tx.g * 0.4));')
 			.replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= occ; reflectedLight.directDiffuse *= mix(1.0, occ, 0.4); reflectedLight.indirectSpecular *= occ;');
 	};
-	facadeMats.push(m); return m;
+	facadeMats.push(m); return pbr(m, 'facade', { strength: 0.8 });
 }
 
 export function build(scene, landmarks, terrainMat)
 {
-	const R = W.rng(31), sets = X.facades().map(facadeMaterial), tiles = X.roofTiles(), roofMat = new T.MeshStandardMaterial({ ...tiles, vertexColors: true, roughness: 0.85, envMapIntensity: 0.6 }), cells = new Map();
+	const R = W.rng(31), sets = X.facades().map(facadeMaterial), tiles = X.roofTiles(), roofMat = pbr(new T.MeshStandardMaterial({ ...tiles, vertexColors: true, roughness: 0.82 }), 'roof', { strength: 0.5 }), cells = new Map();
 	const cell = b => { const k = Math.abs(b.x - W.TOWN.x) < 160 && Math.abs(b.z - W.TOWN.z) < 150 ? `${b.x < W.TOWN.x},${b.z < W.TOWN.z}` : `${Math.round(b.x / 200)};${Math.round(b.z / 200)}`; if (!cells.has(k)) cells.set(k, { walls: sets.map(() => new M.Builder()), roof: new M.Builder(), props: new M.Builder() }); return cells.get(k); };
 	for (const b of W.buildings)
 	{
@@ -70,7 +71,7 @@ export function build(scene, landmarks, terrainMat)
 		if (b.sign)
 		{
 			const t = new T.CanvasTexture(X.canvas(512, 96, (g2, w, h) => { g2.fillStyle = b.sign === 'OFICINA' ? '#c8371e' : '#14506b'; g2.fillRect(0, 0, w, h); g2.strokeStyle = '#fff'; g2.lineWidth = 5; g2.strokeRect(7, 7, w - 14, h - 14); g2.fillStyle = '#fff'; g2.font = '800 70px "Barlow Condensed", sans-serif-condensed, sans-serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText(b.sign, w / 2, h / 2 + 4); })); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4;
-			const m = new T.Mesh(new T.PlaneGeometry(9, 1.7), new T.MeshLambertMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.25 })); m.position.set(b.x, b.y + b.h + 1.7, b.z + b.face * (hd + 0.42)); if (b.face < 0) m.rotation.y = Math.PI; scene.add(m); box(9.3, 2, 0.25, 0, b.h + 1.7, b.face * (hd + 0.27), 0x2c2f31);
+			const m = new T.Mesh(new T.PlaneGeometry(9, 1.7), new T.MeshStandardMaterial({ map: t, roughness: 0.32, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.25 })); m.position.set(b.x, b.y + b.h + 1.7, b.z + b.face * (hd + 0.42)); if (b.face < 0) m.rotation.y = Math.PI; scene.add(m); box(9.3, 2, 0.25, 0, b.h + 1.7, b.face * (hd + 0.27), 0x2c2f31);
 		}
 		if (b.church)
 		{
