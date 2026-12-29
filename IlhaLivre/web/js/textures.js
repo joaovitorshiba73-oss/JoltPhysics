@@ -162,7 +162,6 @@ export function leafAtlas()
 		const leaf = (x, y, a, l, w, col) => { g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = col; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(l * 0.45, -w, l, 0); g.quadraticCurveTo(l * 0.45, w, 0, 0); g.fill(); g.strokeStyle = 'rgba(255,255,220,.22)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(0, 0); g.lineTo(l * 0.9, 0); g.stroke(); g.restore(); };
 		const tone = (v, warm = 0) => `rgb(${172 * v + warm | 0},${204 * v | 0},${122 * v | 0})`;
 		for (let i = 0; i < 420; ++i) { const a = R() * 6.28, r = Math.sqrt(R()) * 185, v = 0.5 + i / 420 * 0.6 + R() * 0.12; leaf(H / 2 + Math.cos(a) * r, H / 2 + Math.sin(a) * r, a + (R() - 0.5) * 1.6, 30 + R() * 18, 9 + R() * 5, tone(v, R() * 24)); }
-		for (let i = 0; i < 30; ++i) for (const s of [-1, 1]) { const y = H - 14 - i * 16, t = i / 30, l = 210 * Math.sin(Math.PI * (0.16 + t * 0.8)); leaf(H * 1.5, y, s > 0 ? -0.62 : Math.PI + 0.62, l, 9, tone(0.62 + R() * 0.4, 14)); } g.fillStyle = '#c9c27a'; g.fillRect(H * 1.5 - 4, 8, 8, H - 12);
 		for (let i = 0; i < 900; ++i) { const a = R() * 6.28, r = Math.sqrt(R()) * 190, v = 0.45 + i / 900 * 0.5; g.strokeStyle = tone(v * 0.95); g.lineWidth = 4; const x = H / 2 + Math.cos(a) * r, y = H * 1.5 + Math.sin(a) * r * 0.9; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a + R() - 0.5) * 44, y + Math.sin(a + R() - 0.5) * 38); g.stroke(); }
 		g.fillStyle = '#cfcac2'; g.fillRect(H, H, H, H); for (let i = 0; i < 900; ++i) { const v = 120 + R() * 125; g.fillStyle = `rgba(${v},${v * 0.96},${v * 0.9},.6)`; g.fillRect(H + R() * H, H + R() * H, 3 + R() * 6, 24 + R() * 80); }
 	});
@@ -183,4 +182,48 @@ export function occlusion()
 	});
 	const tex = c => { const t = new T.CanvasTexture(c); t.flipY = false; t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; return t; };
 	return [tex(make(0, 0, 2 * W.HALF, 1024, 1)), tex(make(W.TOWN.x, W.TOWN.z, AO_TOWN, 1024, 5))];
+}
+
+// One coconut palm frond, base at v = 0 and tip at v = 1. The alpha map cuts thin leaflets of uneven length out of the strip.
+export const FROND_CUT = 0.42;
+export function palmFrond()
+{
+	const w = 512, h = 1024, R = W.rng(83), leaflets = [];
+	for (let i = 0; i < 62; ++i) for (const s of [-1, 1])
+	{
+		const t = 0.11 + 0.87 * (i + R() * 0.6) / 62, profile = Math.pow(Math.sin(Math.PI * Math.min(1, 0.13 + t * 0.8)), 0.65);
+		leaflets.push({ t, s, l: 256 * profile * (0.72 + R() * 0.34) * (R() < 0.05 ? 0.5 : 1), a: 0.42 + t * 0.6 + (R() - 0.5) * 0.14, bend: 0.1 + R() * 0.16, w: 5.6 + R() * 2.2, tone: 0.72 + R() * 0.36, dry: R() < 0.07 ? 1 : R() * 0.25 });
+	}
+	const draw = (g, thick, fill) =>
+	{
+		for (const o of leaflets)
+		{
+			const x = w / 2, y = h * (1 - o.t), dx = Math.cos(o.a) * o.s, dy = -Math.sin(o.a), mx = x + dx * o.l * 0.5, my = y + dy * o.l * 0.5 - o.l * o.bend * 0.35, ex = x + dx * o.l, ey = y + dy * o.l + o.l * o.bend * 0.3, k = o.w * thick;
+			g.fillStyle = fill(o, x, y, ex, ey); g.beginPath(); g.moveTo(x, y - k * 0.5); g.quadraticCurveTo(mx + dy * k, my - Math.abs(dx) * k, ex, ey); g.quadraticCurveTo(mx - dy * k, my + Math.abs(dx) * k, x, y + k * 0.5); g.fill();
+		}
+	};
+	const rib = (g, k, c) => { g.fillStyle = c; g.beginPath(); g.moveTo(w / 2 - 11 * k, h); g.lineTo(w / 2 - 2 * k, 14); g.lineTo(w / 2 + 2 * k, 14); g.lineTo(w / 2 + 11 * k, h); g.fill(); };
+	// Colour runs past the outline so that no background bleeds in at the edges
+	const colour = canvas(w, h, g =>
+	{
+		g.fillStyle = 'rgb(96,132,62)'; g.fillRect(0, 0, w, h);
+		draw(g, 2.6, (o, x, y, ex, ey) => { const q = g.createLinearGradient(x, y, ex, ey), c = (v, d) => `rgb(${(104 + 84 * d) * v | 0},${(146 + 8 * d) * v | 0},${(64 + 14 * d) * v | 0})`; q.addColorStop(0, c(o.tone * 0.85, o.dry * 0.4)); q.addColorStop(0.75, c(o.tone * 1.12, o.dry)); q.addColorStop(1, c(o.tone * 1.15, Math.min(1, o.dry + 0.5))); return q; });
+		rib(g, 1.5, '#b9ad62');
+	});
+	const mask = canvas(w, h, g => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); draw(g, 1, () => '#fff'); rib(g, 1, '#fff'); });
+	const flip = (data, step) => { const out = new Uint8Array(w * h * step); for (let y = 0; y < h; ++y) for (let x = 0; x < w; ++x) for (let c = 0; c < step; ++c) out[((h - 1 - y) * w + x) * step + c] = data[(y * w + x) * 4 + c]; return out; };
+	const map = setup(new T.DataTexture(flip(ctxOf(colour).getImageData(0, 0, w, h).data, 4), w, h, T.RGBAFormat), { srgb: true }); map.wrapS = map.wrapT = T.ClampToEdgeWrapping;
+
+	// Plain mips would make the thin leaflets vanish in the distance. Each level is scaled to keep the same share of kept pixels.
+	const kept = (a, k) => { let n = 0; for (let i = 0; i < a.length; i += 2) if (a[i] * k > FROND_CUT * 255) ++n; return n / a.length; };
+	let level = flip(ctxOf(mask).getImageData(0, 0, w, h).data, 2), mw = w, mh = h; const share = kept(level, 1), mips = [{ data: level, width: w, height: h }]; let plain = Float32Array.from(level);
+	while (mw > 1 || mh > 1)
+	{
+		const nw = Math.max(1, mw >> 1), nh = Math.max(1, mh >> 1), next = new Float32Array(nw * nh * 2);
+		for (let y = 0; y < nh; ++y) for (let x = 0; x < nw; ++x) { let v = 0; for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) v += plain[(Math.min(mh - 1, y * 2 + b) * mw + Math.min(mw - 1, x * 2 + a)) * 2]; next[(y * nw + x) * 2] = next[(y * nw + x) * 2 + 1] = v / 4; }
+		let lo = 0.2, hi = 6; for (let i = 0; i < 12; ++i) { const k = (lo + hi) / 2; if (kept(next, k) < share) lo = k; else hi = k; }
+		mips.push({ data: Uint8Array.from(next, v => Math.min(255, v * hi)), width: nw, height: nh }); plain = next; mw = nw; mh = nh;
+	}
+	const alphaMap = new T.DataTexture(level, w, h, T.RGFormat); alphaMap.mipmaps = mips; alphaMap.generateMipmaps = false; alphaMap.unpackAlignment = 1; alphaMap.magFilter = T.LinearFilter; alphaMap.minFilter = T.LinearMipmapLinearFilter; alphaMap.anisotropy = 4; alphaMap.needsUpdate = true;
+	return { map, alphaMap };
 }

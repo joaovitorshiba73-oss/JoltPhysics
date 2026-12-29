@@ -219,27 +219,46 @@ export function makePerson({ skin = 0x9a6440, shirt = 0xffd23f, pants = 0x2b59c3
 }
 
 // ---- Vegetation -----------------------------------------------------------------------------
-const LEAF = [0.004, 0.504, 0.496, 0.996], FROND = [0.504, 0.504, 0.996, 0.996], NEEDLE = [0.004, 0.004, 0.496, 0.496], BARK = [0.52, 0.02, 0.98, 0.48];
+const LEAF = [0.004, 0.504, 0.496, 0.996], NEEDLE = [0.004, 0.004, 0.496, 0.496], BARK = [0.52, 0.02, 0.98, 0.48];
 const shade = (hex, k) => new T.Color(hex).multiplyScalar(k);
 const vec = (x, y, z) => new T.Vector3(x, y, z);
 
+// Trunk and crown share the same origin. The crown is separate because its fronds have a material of their own.
+const palmTop = () => { let x = 0, y = 0; for (let i = 0; i < 7; ++i) { x += 0.03 + i * 0.045; y += 0.95; } return [x, y]; };
 function palmGeometry()
 {
-	const b = new Builder(); b.rect = BARK;
-	let x = 0, y = 0;
+	const b = new Builder(), [tx, ty] = palmTop(); b.rect = BARK; let x = 0, y = 0;
 	for (let i = 0; i < 7; ++i) { const dx = 0.03 + i * 0.045; b.cyl(0.15 - i * 0.009, 0.2 - i * 0.01, 1.02, x + dx / 2, y + 0.48, 0, shade(0xa88a66, 0.7 + i * 0.05), 7, 0, -dx); x += dx; y += 0.95; }
-	for (let i = 0; i < 4; ++i) b.ball(0.16, x + Math.cos(i * 1.6) * 0.24, y - 0.18, Math.sin(i * 1.6) * 0.24, 0x7a5a2c);
-	for (let i = 0; i < 13; ++i)	// Two leaf blades per frond, folded along the rib
+	b.ball(0.2, tx, ty + 0.04, 0, 0x8a7a48, 1, 1.3); for (let i = 0; i < 5; ++i) b.ball(0.15, tx + Math.cos(i * 1.26) * 0.25, ty - 0.17 - (i % 2) * 0.1, Math.sin(i * 1.26) * 0.25, i % 2 ? 0x7a5a2c : 0x7f8a3a);
+	return b.build();
+}
+
+// Every frond is a curved strip, folded along its rib. The alpha map cuts the leaflets out of it.
+export function frondGeometry()
+{
+	const p = [], n = [], uv = [], col = [], [tx, ty] = palmTop(), SEG = 8, a = vec(0, 0, 0), b = vec(0, 0, 0), c = vec(0, 0, 0);
+	for (let i = 0; i < 17; ++i)
 	{
-		const a = i * 2.4, ca = Math.cos(a), sa = Math.sin(a), up = 0.35 + (i % 4) * 0.42, len = 3.5 - (i % 3) * 0.3; let prev = null;
-		for (let s = 0; s <= 5; ++s)
+		const old = i >= 15, az = i * 2.39996, young = 1 - Math.min(1, i / 14), rise = old ? -0.75 : 1.3 - (1 - young) * 1.15, bend = old ? 0.75 : 1.25 + (i % 3) * 0.22, len = (3.5 - young * 0.7) * (0.94 + (i % 4) * 0.05), out = vec(Math.cos(az), 0, Math.sin(az)), side = vec(-Math.sin(az), 0, Math.cos(az)), half = 0.8, rows = [];
+		const pos = vec(tx, ty + 0.1, 0).addScaledVector(out, 0.1), tint = shade(old ? 0xc79a5c : 0xffffff, old ? 0.8 : 0.72 + (1 - Math.abs(young - 0.4)) * 0.34);
+		for (let s = 0; s <= SEG; ++s)
 		{
-			const t = s / 5, r = t * len * (0.82 + 0.1 * (i % 2)), h = y + up * Math.sin(t * 2.1) * 1.15 - t * t * (2.1 - up * 0.5), w = 0.78, c = vec(x + ca * r, h, sa * r), side = k => vec(c.x - sa * w * k, h - 0.34, c.z + ca * w * k), q = { c, l: side(1), m: side(-1), t };
-			if (prev) { const V = k => 0.504 + k * 0.49, col = shade(0xd9ecc0, 0.6 + t * 0.45); b.poly([prev.l, q.l, q.c, prev.c], [[0.504, V(prev.t)], [0.504, V(t)], [0.75, V(t)], [0.75, V(prev.t)]], col).poly([prev.c, q.c, q.m, prev.m], [[0.75, V(prev.t)], [0.75, V(t)], [0.996, V(t)], [0.996, V(prev.t)]], col); }
-			prev = q;
+			const t = s / SEG, el = rise - bend * Math.pow(t, 1.25), up = out.clone().multiplyScalar(-Math.sin(el)).addScaledVector(vec(0, 1, 0), Math.cos(el)), fold = 0.3 + t * 0.5 + (old ? 0.35 : 0), roll = Math.sin(i * 1.7) * 0.35 * t;
+			const row = [-1, 1].map(k => { const f = fold + roll * k, d = side.clone().multiplyScalar(k * Math.cos(f)).addScaledVector(up, -Math.sin(f)), q = up.clone().multiplyScalar(Math.cos(f)).addScaledVector(side, k * Math.sin(f)); return { edge: pos.clone().addScaledVector(d, half), n: q }; });
+			rows.push({ c: pos.clone(), row, t }); pos.addScaledVector(out, Math.cos(el) * len / SEG).addScaledVector(vec(0, 1, 0), Math.sin(el) * len / SEG);
+		}
+		for (let s = 0; s < SEG; ++s) for (const k of [0, 1])
+		{
+			const A = rows[s], B = rows[s + 1], U = k, inner = r => [r.c, r.row[k].n, 0.5, r.t], outer = r => [r.row[k].edge, r.row[k].n, U, r.t];
+			for (const tri of [[inner(A), outer(A), outer(B)], [inner(A), outer(B), inner(B)]])
+			{
+				a.copy(tri[0][0]); b.copy(tri[1][0]).sub(a); c.copy(tri[2][0]).sub(a); if (b.cross(c).dot(tri[0][1]) < 0) tri.reverse();	// The upper side is the front
+				for (const [v, m, x, y] of tri) { p.push(v.x, v.y, v.z); n.push(m.x, m.y, m.z); uv.push(x, y); const d = 0.5 + 0.5 * Math.min(1, y * 2.6); col.push(tint.r * d, tint.g * d, tint.b * d); }
+			}
 		}
 	}
-	return softNormals(b, vec(x, y - 1.6, 0), y - 0.6);
+	const g = new T.BufferGeometry(); for (const [k, d, s] of [['position', p, 3], ['normal', n, 3], ['uv', uv, 2], ['color', col, 3]]) g.setAttribute(k, new T.Float32BufferAttribute(d, s));
+	return g;
 }
 
 // Foliage is lit as one round volume instead of as separate flat cards

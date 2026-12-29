@@ -229,20 +229,39 @@ function landmarks(props)
 
 function vegetation()
 {
-	const wind = m => { m.onBeforeCompile = s => { s.uniforms.uTime = uniforms.uTime; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\nfloat ph = instanceMatrix[3].x * 0.13 + instanceMatrix[3].z * 0.09; float bend = position.y * position.y * 0.0016; transformed.x += sin(uTime * 1.3 + ph + position.x * 0.4) * bend; transformed.z += cos(uTime * 1.1 + ph + position.z * 0.4) * bend;\n#endif'); }; return m; };
+	// Everything sways with its height. Fronds also lift and drop towards the tip, and their leaflets flutter.
+	const SWAY = '#include <begin_vertex>\n#ifdef USE_INSTANCING\nfloat ph = instanceMatrix[3].x * 0.13 + instanceMatrix[3].z * 0.09; float bend = position.y * position.y * 0.0016; transformed.x += sin(uTime * 1.3 + ph + position.x * 0.4) * bend; transformed.z += cos(uTime * 1.1 + ph + position.z * 0.4) * bend;\n#endif';
+	const FLEX = `
+		float tip = uv.y * uv.y, gust = 0.6 + 0.4 * sin(uTime * 0.37 + ph * 0.6), own = ph + atan(position.z, position.x) * 2.0;
+		transformed.y += (sin(uTime * 1.9 + own) * 0.2 - 0.05) * tip * gust; transformed.xz += vec2(sin(uTime * 1.5 + own), cos(uTime * 1.7 + own * 1.3)) * 0.17 * tip * gust;
+		transformed.y += sin(uTime * 6.3 + own * 3.0 + uv.y * 17.0) * 0.045 * abs(uv.x * 2.0 - 1.0) * (0.3 + uv.y) * gust;`;
+	const wind = (m, name, flex = false) => { m.customProgramCacheKey = () => `wind-${name}`; m.onBeforeCompile = s => { s.uniforms.uTime = uniforms.uTime; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <begin_vertex>', flex ? SWAY.replace('\n#endif', `${FLEX}\n#endif`) : SWAY); s.fragmentShader = s.fragmentShader.replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.directSpecular *= 0.22; reflectedLight.indirectSpecular *= 0.4;'); }; return m; };	// Small leaves shade each other, which breaks up the glare
+	// Sunlight that falls on the far side of a leaf comes through it, warmer and yellower
+	const glow = (m, amount) => { const f = m.onBeforeCompile; m.onBeforeCompile = s => { f(s); s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
+		float gThin = 0.0;
+		void RE_Direct_Leaf(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
+			RE_Direct_Physical(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+			float through = saturate(dot(-geometryNormal, directLight.direction)) * (0.75 + 0.8 * pow(saturate(dot(geometryViewDir, -directLight.direction)), 4.0));
+			reflectedLight.directDiffuse += through * gThin * directLight.color * BRDF_Lambert(material.diffuseColor * vec3(1.35, 1.2, 0.5));
+		}
+		#undef RE_Direct
+		#define RE_Direct RE_Direct_Leaf`).replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\ngThin = ${amount};`); }; return m; };
 	const leaves = m => { const f = m.onBeforeCompile; m.onBeforeCompile = s => { f(s); s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(normalize(vNormal) + (viewMatrix * vec4(0.0, 0.75, 0.0, 0.0)).xyz);'); }; return m; };
-	const geos = M.treeGeometries(), mat = leaves(wind(new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, map: X.leafAtlas(), alphaTest: 0.36, roughness: 0.72 }))), cells = new Map(), size = 170, c = new T.Color(), R = W.rng(8);
+	const frond = X.palmFrond(), cut = { alphaMap: frond.alphaMap, alphaTest: X.FROND_CUT, side: T.DoubleSide };		// Empty pixels are discarded, so fronds need no sorting
+	const frondGeo = M.frondGeometry(), frondMat = glow(wind(new T.MeshStandardMaterial({ ...cut, map: frond.map, vertexColors: true, roughness: 0.5, alphaToCoverage: true }), 'frond', true), '0.7'), frondShadow = wind(new T.MeshDepthMaterial(cut), 'frond-shadow', true);
+	const geos = M.treeGeometries(), mat = glow(leaves(wind(new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, map: X.leafAtlas(), alphaTest: 0.36, roughness: 0.88 }), 'tree')), 'vMapUv.x < 0.5 || vMapUv.y > 0.5 ? 0.14 : 0.0'), cells = new Map(), size = 170, c = new T.Color(), R = W.rng(8);
 	for (const t of W.trees) { const k = `${Math.floor(t.x / size)},${Math.floor(t.z / size)},${t.type}`; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(t); }
 	for (const list of cells.values())
 	{
 		const m = new T.InstancedMesh(geos[list[0].type], mat, list.length); let cx = 0, cz = 0;
 		list.forEach((t, i) => { m.setMatrixAt(i, M.at(t.x, t.y, t.z, 0, t.r, 0).scale(new T.Vector3(t.s, t.s, t.s))); const k = 0.82 + R() * 0.3; m.setColorAt(i, c.setRGB(k * (0.95 + R() * 0.2), k, k * 0.92)); cx += t.x / list.length; cz += t.z / list.length; });
 		m.castShadow = true; m.computeBoundingSphere(); scene.add(m); treeCells.push({ m, x: cx, z: cz });
+		if (list[0].type === 0) { const f = new T.InstancedMesh(frondGeo, frondMat, list.length); f.instanceMatrix = m.instanceMatrix; f.instanceColor = m.instanceColor; f.customDepthMaterial = frondShadow; f.castShadow = true; f.computeBoundingSphere(); scene.add(f); treeCells.push({ m: f, x: cx, z: cz }); }
 	}
 	const b = new M.Builder(), v = (x, y, z) => new T.Vector3(x, y, z);
 	for (let i = 0; i < 5; ++i) { const a = i * 1.3, r = 0.08 + i * 0.05, x = Math.cos(a) * r, z = Math.sin(a) * r, w = 0.05, t = v(x * 2.6, 0.26 + (i % 3) * 0.09, z * 2.6), l = v(x - w * Math.sin(a), -0.05, z + w * Math.cos(a)), r2 = v(x + w * Math.sin(a), -0.05, z - w * Math.cos(a)), k = i % 2 ? 0xa9b868 : 0x93a85a; b.quad(l, r2, t, t, k).quad(r2, l, t, t, k); const dark = b.c.length - 36; for (let q = 0; q < 12; ++q) if (b.p[(dark / 3 + q) * 3 + 1] < 0) for (let h = 0; h < 3; ++h) b.c[dark + q * 3 + h] *= 0.7; }
 	const gg = b.build(), n = gg.attributes.normal; for (let i = 0; i < n.count; ++i) n.setXYZ(i, 0, 1, 0);
-	grass = new T.InstancedMesh(gg, wind(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })), 2600); grass.frustumCulled = false; grass.receiveShadow = true; scene.add(grass);
+	grass = new T.InstancedMesh(gg, wind(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), 'grass'), 2600); grass.frustumCulled = false; grass.receiveShadow = true; scene.add(grass);
 }
 
 let lampParts;
