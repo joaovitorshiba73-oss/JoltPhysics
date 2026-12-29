@@ -1,9 +1,9 @@
 // Touch, keyboard, mouse and gamepad merged into one state object.
 export const input = { x: 0, y: 0, lookX: 0, lookY: 0, gas: 0, brake: 0, hand: 0, nitro: 0, horn: 0, jump: 0, run: 0, fire: 0, aim: 0, pressed: new Set() };
-const keys = new Set(), touch = { x: 0, y: 0, gas: 0, brake: 0, hand: 0, nitro: 0, horn: 0, jump: 0, fire: 0 }, mouse = { fire: 0, aim: 0 };
+const keys = new Set(), touch = { x: 0, y: 0, gas: 0, brake: 0, hand: 0, nitro: 0, horn: 0, jump: 0, fire: 0, side: 0 }, mouse = { fire: 0, aim: 0 };
 const $ = id => document.getElementById(id);
-export const settings = { sens: 1, armed: false, zoom: 1 };
-let padPrev = [];
+export const settings = { sens: 1, arrows: false, armed: false, zoom: 1 };
+let padPrev = [], turn = 0;
 
 const look = (dx, dy, k = 1) => { input.lookX += dx * 0.0052 * settings.sens * k * settings.zoom; input.lookY += dy * 0.004 * settings.sens * k * settings.zoom; };
 
@@ -15,7 +15,7 @@ export function initInput(surface)
 	{
 		surface.setPointerCapture(e.pointerId);
 		if (!isTouch(e) && settings.armed) { mouse[e.button === 2 ? 'aim' : 'fire'] = 1; try { surface.requestPointerLock?.()?.catch?.(() => {}); } catch { /* Dragging still turns the camera */ } }
-		const left = isTouch(e) && e.clientX < innerWidth * 0.42 && ![...drags.values()].some(d => d.stick);
+		const left = !settings.arrows && isTouch(e) && e.clientX < innerWidth * 0.42 && ![...drags.values()].some(d => d.stick);
 		drags.set(e.pointerId, { stick: left, x: e.clientX, y: e.clientY });
 		if (left) { stick.style.left = `${e.clientX}px`; stick.style.top = `${e.clientY}px`; stick.classList.add('on'); }
 	});
@@ -42,6 +42,9 @@ export function initInput(surface)
 		if (k === 'fire') b.addEventListener('pointermove', e => { if (touch.fire) { look(e.clientX - b.from[0], e.clientY - b.from[1]); b.from = [e.clientX, e.clientY]; } });		// The thumb aims while it shoots
 		for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, off);
 	}
+	// Steering arrows: the thumb may slide from one to the other
+	const steer = $('steer'), sides = [...steer.children], held = new Set(), aim = e => { const r = steer.getBoundingClientRect(); touch.side = e.clientX < r.left + r.width / 2 ? -1 : 1; sides.forEach((b, i) => b.classList.toggle('on', i === (touch.side > 0 ? 1 : 0))); }, drop = e => { if (!held.delete(e.pointerId) || held.size) return; touch.side = 0; sides.forEach(b => b.classList.remove('on')); };
+	steer.addEventListener('pointerdown', e => { steer.setPointerCapture(e.pointerId); held.add(e.pointerId); aim(e); e.preventDefault(); }); steer.addEventListener('pointermove', e => { if (held.has(e.pointerId)) aim(e); }); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) steer.addEventListener(t, drop);
 	for (const b of document.querySelectorAll('[data-press]')) b.addEventListener('click', () => input.pressed.add(b.dataset.press));
 	const MAP = { KeyE: 'action', KeyF: 'car', KeyM: 'map', Escape: 'pause', KeyC: 'call', Space: 'jump', KeyR: 'reload', KeyQ: 'wheel', Tab: 'wheel' };
 	addEventListener('keydown', e => { if (e.target.closest?.('button') && (e.code === 'Space' || e.code === 'Enter')) return; if (!e.repeat && MAP[e.code]) input.pressed.add(MAP[e.code]); keys.add(e.code); if (/Arrow|Space|Tab/.test(e.code)) e.preventDefault(); });
@@ -52,7 +55,8 @@ export function initInput(surface)
 export function poll(dt)
 {
 	const k = (...c) => c.some(x => keys.has(x)) ? 1 : 0;
-	let x = touch.x + k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), y = touch.y + k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown');
+	const go = touch.side ? 3.4 : 7; turn += Math.max(-go * dt, Math.min(go * dt, touch.side - turn));		// Full lock takes a moment, so a short tap is a small correction
+	let x = touch.x + turn + k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), y = touch.y + k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown');
 	let gas = touch.gas || k('KeyW', 'ArrowUp'), brake = touch.brake || k('KeyS', 'ArrowDown'), hand = touch.hand || k('Space'), nitro = touch.nitro || k('ShiftLeft'), horn = touch.horn || k('KeyH'), run = k('ShiftLeft'), fire = touch.fire || mouse.fire, aim = mouse.aim;
 	const g = [...(navigator.getGamepads?.() ?? [])].find(Boolean);
 	if (g)

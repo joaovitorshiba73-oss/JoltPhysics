@@ -1,4 +1,4 @@
-// Instruments: rev counter with warning lights, a tilted see-through map, ring meters and the name of the street.
+// Instruments: dashboard with warning lights, a tilted see-through map, ring meters and the name of the street.
 import * as W from './world.js';
 import { ENGINES } from './engines.js';
 
@@ -6,42 +6,38 @@ const $ = id => document.getElementById(id), NS = 'http://www.w3.org/2000/svg', 
 const text = (e, v) => { if (e.textContent !== v) e.textContent = v; };
 function svg(parent, tag, attrs, content) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (content !== undefined) e.textContent = content; parent.append(e); return e; }
 
-// ---- Rev counter ----------------------------------------------------------------------------
-const FROM = 216, SWEEP = 288, C = 100, angle = t => (FROM + SWEEP * t - 90) * Math.PI / 180;		// Degrees clockwise from the top
-const arc = (r, a, b) => { const p = t => [C + r * Math.cos(angle(t)), C + r * Math.sin(angle(t))].map(v => v.toFixed(2)); return `M${p(a)}A${r} ${r} 0 ${(b - a) * SWEEP > 180 ? 1 : 0} 1 ${p(b)}`; };
-let dial, needle, shown = 0, dialType = null, top = 8, blink = 0; const lamps = {};
-const LAMPS = {		// Position around the dial and the drawing, 24 units wide
-	beam: [20, 20, 'M12 5c6 0 9 3 9 7s-3 7-9 7zM9 6 3 8M9 10l-6 2M9 14l-6 2M9 18l-6 2'], engine: [180, 20, 'M6 9h3V6h6v3h3l2 3v5h-3l-2 2H9l-3-3zM3 10v6M22 11v6M9 6h6'],
-	left: [-5, 100, 'M10 6 3 12l7 6v-3h11V9H10z'], right: [205, 100, 'M14 6l7 6-7 6v-3H3V9h11z'], skid: [20, 180, 'M7 9l2-4h6l2 4v5H7zM9 12h.1M15 12h.1M8 17c-3 1 1 3-2 4M16 17c-3 1 1 3-2 4'], abs: [180, 180, 'M12 5a7 7 0 1 0 .1 0M4 6a10 10 0 0 0 0 12M20 6a10 10 0 0 1 0 12M12 9v4M12 15.6v.1'], hand: [100, 212, 'M12 5a7 7 0 1 0 .1 0M4 6a10 10 0 0 0 0 12M20 6a10 10 0 0 1 0 12M10 16V9h2.5a2 2 0 0 1 0 4H10'],
+// ---- Dashboard ------------------------------------------------------------------------------
+let dash, revs = [], digits = [], shown = 0, blink = 0, lastKm = -1; const lamps = {};
+const LAMPS = {		// Middle of the drawing, its size, and the drawing itself, 24 units wide
+	beam: [92, 26, 1, 'M13 5c6 0 8 3 8 7s-2 7-8 7zM10 6 3 7M10 10l-7 1M10 14l-7 1M10 18l-7 1'], skid: [310, 26, 1, 'M9 4l5-1 4 4-1 4-6 1-3-4zM11 12c-4 1-1 4-5 5M16 12c-4 2-1 5-5 7M18 13h.1M8 6l9 2'],
+	engine: [88, 65, 0.85, 'M12 3a9 9 0 1 0 .1 0M12 7.5v5.5M12 16.4v.1'], hand: [310, 65, 0.8, 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3M12 14.5v2.5'], left: [28, 56, 1.35, 'M10.5 5 3 12l7.5 7v-4H21V9H10.5z'], right: [372, 56, 1.35, 'M13.5 5 21 12l-7.5 7v-4H3V9h10.5z'],
 };
-function buildDial()
+function buildDash()
 {
-	dial = $('dial'); dial.textContent = ''; svg(dial, 'circle', { cx: C, cy: C, r: 84, class: 'face' }); svg(dial, 'path', { d: arc(80, 0, 1), class: 'rim' }); lamps.red = svg(dial, 'path', { class: 'red' }); lamps.marks = svg(dial, 'g', { class: 'marks' }); needle = svg(dial, 'path', { class: 'revs' });
-	for (const k in LAMPS) { const [x, y, d] = LAMPS[k]; lamps[k] = svg(dial, 'path', { d, class: `lamp ${k}`, transform: `translate(${x - 14.4} ${y - 14.4}) scale(1.2)` }); }
-	lamps.kmh = svg(dial, 'text', { x: C, y: 108, class: 'kmh', id: 'kmh' }, '0'); svg(dial, 'text', { x: C, y: 125, class: 'unit' }, 'km/h'); lamps.gear = svg(dial, 'text', { x: C, y: 152, class: 'gear' }, 'N'); lamps.unit = svg(dial, 'text', { x: C, y: 167, class: 'unit' }, 'RPM x1000');
-}
-function setDial(type)
-{
-	dialType = type; const e = ENGINES[type]; top = Math.ceil(e.red / 1000 + 0.4); const step = top > 11 ? 2 : 1; if (step === 2) top += top % 2; lamps.marks.textContent = ''; text(lamps.unit, e.electric ? 'MOTOR x1000' : 'RPM x1000');
-	for (let i = 0; i <= top * 2 / step; ++i) { const t = i * step / 2 / top, a = angle(t), c = Math.cos(a), s = Math.sin(a), big = i % 2 === 0; svg(lamps.marks, 'path', { d: `M${C + c * 76} ${C + s * 76}L${C + c * (big ? 69 : 73)} ${C + s * (big ? 69 : 73)}` }); if (big) svg(lamps.marks, 'text', { x: C + c * 60, y: C + s * 60 + 4.5 }, String(i / 2 * step)); }
-	lamps.red.setAttribute('d', arc(80, e.red / 1000 / top, 1));
+	dash = $('dash'); dash.textContent = '';
+	svg(dash, 'path', { class: 'wing', d: 'M64 30H40Q31 30 26 38L4 84Q2 90 9 90H64Z' }); svg(dash, 'path', { class: 'wing', d: 'M336 30H360Q369 30 374 38L396 84Q398 90 391 90H336Z' }); svg(dash, 'path', { class: 'body', d: 'M92 3H308Q318 3 322 12L346 84Q347 90 340 90H60Q53 90 54 84L78 12Q82 3 92 3Z' }); svg(dash, 'path', { class: 'edge', d: 'M74 47H326' });
+	svg(dash, 'text', { x: 127, y: 22, class: 'unit' }, 'km/h'); lamps.unit = svg(dash, 'text', { x: 127, y: 37, class: 'mode' }, 'M/D'); lamps.dot = svg(dash, 'circle', { cx: 162, cy: 25, r: 13.5, class: 'shift' }); lamps.gear = svg(dash, 'text', { x: 162, y: 32.5, class: 'gear' }, 'N'); lamps.kmh = svg(dash, 'text', { x: 291, y: 37, class: 'kmh', id: 'kmh' }, '0');
+	revs = Array.from({ length: 8 }, (_, i) => svg(dash, 'path', { d: `M188 ${41 - i * 4.4}h${17 + i * 0.6}`, class: 'rev' }));
+	digits = Array.from({ length: 7 }, (_, i) => { svg(dash, 'rect', { x: 118 + i * 24, y: 54, width: 20, height: 23, rx: 2, class: 'cell' }); return svg(dash, 'text', { x: 128 + i * 24, y: 72, class: i === 6 ? 'digit tenth' : 'digit' }, '0'); });
+	for (const k in LAMPS) { const [x, y, s, d] = LAMPS[k]; lamps[k] = svg(dash, 'path', { d, class: `lamp ${k}`, transform: `translate(${x - 12 * s} ${y - 12 * s}) scale(${s})` }); }
 }
 const lit = (k, on) => { const l = lamps[k]; if (l.on !== !!on) { l.on = !!on; l.classList.toggle('on', l.on); } };
-// c: { type, rev, speed (m/s), gear, beam, health, steer, slip, brake, hand }
+// c: { type, rev, speed (m/s), gear, beam, health, steer, slip, brake, hand, km }
 export function drive(dt, c)
 {
-	if (dialType !== c.type) setDial(c.type); const e = ENGINES[c.type], rpm = e.electric ? 300 + 11700 * clamp(c.speed / 50, 0, 1) : e.idle + (e.red - e.idle) * clamp(c.rev, 0, 1); shown += (rpm - shown) * (1 - Math.exp(-dt * 14)); needle.setAttribute('d', arc(80, 0, clamp(shown / 1000 / top, 0.004, 1))); needle.classList.toggle('hot', shown > e.red * 0.93);
-	text(lamps.kmh, String(Math.round(c.speed * 3.6))); text(lamps.gear, c.hand && c.speed < 0.3 ? 'P' : c.gear < 0 ? 'R' : c.speed < 0.3 && c.rev < 0.05 ? 'N' : e.electric ? 'D' : String(Math.max(1, c.gear)));
-	blink = Math.abs(c.steer) > 0.5 && c.speed < 14 ? blink + dt : 0; const flash = blink > 0 && blink % 0.7 < 0.4; lit('left', flash && c.steer < 0); lit('right', flash && c.steer > 0); lit('beam', c.beam); lit('engine', c.health < 0.35); lit('skid', c.slip > 0.25); lit('abs', c.brake > 0.5 && c.speed > 4 && c.slip > 0.02); lit('hand', c.hand);
+	const e = ENGINES[c.type], rev = e.electric ? clamp(c.speed / 50, 0, 1) : clamp(c.rev, 0, 1); shown += (rev - shown) * (1 - Math.exp(-dt * 14)); const n = Math.round(clamp(0.1 + shown * 0.95, 0, 1) * 8); if (dash.now !== n) { dash.now = n; revs.forEach((r, i) => r.classList.toggle('on', i < n)); lamps.dot.classList.toggle('hot', n === 8); }
+	text(lamps.kmh, String(Math.round(c.speed * 3.6))); text(lamps.unit, c.gear < 0 ? 'RÉ' : e.electric ? 'E/D' : 'M/D'); text(lamps.gear, c.hand && c.speed < 0.3 ? 'P' : c.gear < 0 ? 'R' : c.speed < 0.3 && c.rev < 0.05 ? 'N' : e.electric ? 'D' : String(Math.max(1, c.gear)));
+	const km = Math.floor(c.km / 100); if (km !== lastKm) { lastKm = km; [...String(km % 1e7).padStart(7, '0')].forEach((d, i) => text(digits[i], d)); }
+	blink = Math.abs(c.steer) > 0.5 && c.speed < 14 ? blink + dt : 0; const flash = blink > 0 && blink % 0.7 < 0.4; lit('left', flash && c.steer < 0); lit('right', flash && c.steer > 0); lit('beam', c.beam); lit('engine', c.health < 0.35); lit('skid', c.slip > 0.25); lit('hand', c.hand);
 }
 // Ring meters, 0..1
-export function ring(id, v) { const e = $(id), n = Math.round(clamp(v, 0, 1) * 100); if (e.now === n) return; e.now = n; e.querySelector('.fill').setAttribute('stroke-dasharray', `${(n * 1.32).toFixed(1)} 200`); text(e.querySelector('b'), String(n)); e.classList.toggle('low', n < 35); }
+export function ring(id, v) { const e = $(id), n = Math.round(clamp(v, 0, 1) * 100); if (e.now === n) return; e.now = n; e.querySelector('.fill').setAttribute('stroke-dasharray', `${(n * 1.32).toFixed(1)} 200`); const b = e.querySelector('b'); if (b) text(b, String(n)); e.classList.toggle('low', n < 35); }
 
 // ---- Map ------------------------------------------------------------------------------------
 const WIDE = 208, HIGH = 128, AX = WIDE / 2, AY = 98, PLANE = 340, OX = PLANE / 2, OY = 250, LENS = 260, TILT = 52 * Math.PI / 180, SHARP = 2; let base;
 export function build()
 {
-	buildDial(); const n = 1024, k = 2 * W.HALF / n, q = v => (v + W.HALF) / k; base = document.createElement('canvas'); base.width = base.height = n; const g = base.getContext('2d'), m = 512, im = g.createImageData(m, m), s = 2 * W.HALF / m;
+	buildDash(); const n = 1024, k = 2 * W.HALF / n, q = v => (v + W.HALF) / k; base = document.createElement('canvas'); base.width = base.height = n; const g = base.getContext('2d'), m = 512, im = g.createImageData(m, m), s = 2 * W.HALF / m;
 	for (let j = 0; j < m; ++j) for (let i = 0; i < m; ++i) { const h = W.heightAt(i * s - W.HALF, j * s - W.HALF), o = (j * m + i) * 4, a = clamp((h + 0.6) / 1.2, 0, 1), up = clamp(h / 150, 0, 1) * 60; im.data.set([48 - 10 * a + up, 116 - 66 * a + up, 146 - 90 * a + up, 150 + 20 * a], o); }
 	const c = document.createElement('canvas'); c.width = c.height = m; c.getContext('2d').putImageData(im, 0, 0); g.drawImage(c, 0, 0, n, n);
 	g.lineJoin = g.lineCap = 'round'; for (const [w, color] of [[9, '#10191dcc'], [5.5, '#dfe6e8']]) { g.lineWidth = w; g.strokeStyle = color; for (const r of W.roads) { g.beginPath(); r.p.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](q(p[0]), q(p[1]))); g.stroke(); } }
