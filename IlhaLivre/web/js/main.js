@@ -9,6 +9,7 @@ import * as Post from './post.js';
 import * as FX from './effects.js';
 import * as Mirror from './reflection.js';
 import * as Spray from './spray.js';
+import * as Rain from './rain.js';
 import { SPECS } from './specs.js';
 import { input, initInput, poll, settings as look } from './input.js';
 
@@ -21,7 +22,7 @@ const frames = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 
 const buzz = ms => { try { navigator.vibrate?.(ms); } catch { /* not available */ } };
 
 // ---- Saved state ----------------------------------------------------------------------------
-const save = { money: 0, motor: 0, nitro: 0, colors: {}, kites: [], best: {}, seen: [], jump: 0, deliveries: 0, hour: 9, pos: null, last: 'jipe', gfx: 1, fps: 1, clock: 0, sens: 1, snd: true, radio: true };
+const save = { money: 0, motor: 0, nitro: 0, colors: {}, kites: [], best: {}, seen: [], jump: 0, deliveries: 0, hour: 9, pos: null, last: 'jipe', gfx: 1, fps: 1, clock: 0, rain: 1, sens: 1, snd: true, radio: true };
 function loadSave()
 {
 	try { Object.assign(save, JSON.parse(localStorage.getItem(KEY) ?? '{}')); } catch { /* storage may be blocked */ }
@@ -412,7 +413,7 @@ function present(dt, t)
 	{
 		const near = Math.hypot(v.p[0] - camera.position.x, v.p[2] - camera.position.z) < 500; v.mesh.visible = near; if (!near) continue;
 		v.apply(v.mesh, t); if (v !== state.car && !v.body.IsActive() && v.settled) continue; v.settled = v !== state.car && !v.body.IsActive(); if (v !== state.car) v.readWheels();
-		v.wheelState.forEach((w, i) => { const m = v.mesh.wheels[i]; m.position.y += (w.y - m.position.y) * Math.min(1, dt * 25); m.rotation.set(w.spin, w.steer, 0); if (i === 0 && v.mesh.fork) v.mesh.fork.rotation.y = w.steer; }); if (v.mesh.stand) v.mesh.stand.visible = v !== state.car;
+		v.wheelState.forEach((w, i) => { const m = v.mesh.wheels[i]; m.position.y += (w.y - m.position.y) * Math.min(1, dt * 25); m.rotation.set(w.spin, w.steer, 0); if (i === 0 && v.mesh.fork) v.mesh.fork.rotation.y = w.steer; }); v.mesh.sync?.(); if (v.mesh.stand) v.mesh.stand.visible = v !== state.car;
 	}
 	for (const c of traffic) { const near = Math.hypot((c.x ?? 0) - camera.position.x, (c.z ?? 0) - camera.position.z) < 450; c.m.visible = near; if (near) { c.b.apply(c.m, t); c.m.wheels.forEach(w => w.rotation.x = c.spin); } }
 	for (const p of props) p.b.apply(p.m, t);
@@ -476,7 +477,7 @@ function pause(on)
 	const rows = [['Dinheiro', cash(save.money)], ['Pipas encontradas', `${save.kites.length} de ${W.kites.length}`], ['Lugares descobertos', `${save.seen.length} de ${W.landmarks.length}`], ['Entregas feitas', save.deliveries], ['Maior salto', save.jump ? `${save.jump.toFixed(1).replace('.', ',')} s` : 'Nenhum ainda'], ...W.races.map(r => [r.name, save.best[r.id] ? time(save.best[r.id]) : 'Não corrida'])];
 	for (const [k, v] of rows) { const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = k; b.textContent = v; d.append(a, b); }
 }
-const GFX = [{ scale: 1, trees: 260, grass: false, lod: 1.8, shadow: 1024, range: 44, msaa: 0, mirror: 0, mirrorEvery: 1, planar: 0, planarEvery: 1, beams: 0, steps: 0, spray: 0.5 }, { scale: 1.35, trees: 460, grass: true, lod: 1, shadow: 2048, range: 62, msaa: 2, mirror: 6, mirrorEvery: 2, planar: 0.4, planarEvery: 2, beams: 4, steps: 12, spray: 0.8 }, { scale: 2, trees: 720, grass: true, lod: 0.7, shadow: 3072, range: 82, msaa: 4, mirror: 3, mirrorEvery: 1, planar: 0.6, planarEvery: 1, beams: 3, steps: 20, spray: 1 }];
+const GFX = [{ scale: 1, trees: 260, grass: false, lod: 1.8, shadow: 1024, range: 44, msaa: 0, mirror: 0, mirrorEvery: 1, planar: 0, planarEvery: 1, beams: 0, steps: 0, spray: 0.5, rain: 0.45 }, { scale: 1.35, trees: 460, grass: true, lod: 1, shadow: 2048, range: 62, msaa: 2, mirror: 6, mirrorEvery: 2, planar: 0.4, planarEvery: 2, beams: 4, steps: 12, spray: 0.8, rain: 1 }, { scale: 2, trees: 720, grass: true, lod: 0.7, shadow: 3072, range: 82, msaa: 4, mirror: 3, mirrorEvery: 1, planar: 0.6, planarEvery: 1, beams: 3, steps: 20, spray: 1, rain: 1 }];
 let dynamic = 1;
 function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, GFX[save.gfx].scale) * dynamic); renderer.setSize(w, h, false); GFX[save.gfx].msaa ? Post.resize(renderer, GFX[save.gfx].msaa) : Post.dispose(); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 function applyGfx() { const g = GFX[save.gfx]; Object.assign(S.quality, { trees: g.trees, grass: g.grass, lod: g.lod, range: g.range, mirror: g.mirror, mirrorEvery: g.mirrorEvery }); Object.assign(Mirror.settings, { scale: g.planar, every: g.planarEvery }); if (!g.planar) Mirror.dispose(); if (g.beams) Object.assign(Post.settings, { beams: g.beams, steps: g.steps }); if (S.sun.shadow.mapSize.x !== g.shadow) { S.sun.shadow.mapSize.set(g.shadow, g.shadow); S.sun.shadow.map?.dispose(); S.sun.shadow.map = null; } dynamic = 1; resize(); }
@@ -488,7 +489,7 @@ function bindMenus()
 	$('full').onclick = goFull; $('resume').onclick = () => pause(false); $('unstuck').onclick = () => { unstuck(); pause(false); };
 	$('leave').onclick = () => { show('shop', false); show('hud', true); show('nitro', save.nitro > 0); show('nitroBar', save.nitro > 0); state.paused = false; input.pressed.clear(); };
 	const bind = (id, key, fn) => { const e = $(id), c = e.type === 'checkbox'; c ? e.checked = save[key] : e.value = save[key]; e.oninput = () => { save[key] = c ? e.checked : +e.value; fn(); store(); }; fn(); };
-	bind('gfx', 'gfx', applyGfx); bind('clock', 'clock', () => { if (!save.clock) S.setTime(S.SUNSET); }); bind('fps', 'fps', () => {}); bind('sens', 'sens', () => look.sens = save.sens); bind('snd', 'snd', () => A.setVolume(save.snd)); bind('radio', 'radio', () => A.setRadio(save.radio));
+	bind('gfx', 'gfx', applyGfx); bind('clock', 'clock', () => { if (!save.clock) S.setTime(S.SUNSET); }); bind('rain', 'rain', () => S.uniforms.uRain.value = +save.rain); bind('fps', 'fps', () => {}); bind('sens', 'sens', () => look.sens = save.sens); bind('snd', 'snd', () => A.setVolume(save.snd)); bind('radio', 'radio', () => A.setRadio(save.radio));
 	$('bigmap').onclick = e => { const r = e.target.getBoundingClientRect(), k = 2 * W.HALF / r.width; state.waypoint = [(e.clientX - r.left) * k - W.HALF, (e.clientY - r.top) * k - W.HALF]; drawBig(); A.sfx.tap(); };
 	addEventListener('resize', resize); document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(true); A.setVolume(false); } else A.setVolume(save.snd); });
 	window.ilhaBack = () => { if (!$('shop').hidden) $('leave').click(); else if (state.playing) pause(!state.paused); };	// Android back button
@@ -533,7 +534,7 @@ function loop(now)
 	const p = focusPos(), v = state.car, sp = v ? Math.hypot(...v.velocity()) : 0, ground = heightAt(p[0], p[2]);
 	const q = v?.q, side = v ? Math.abs((v.velocity()[0] * (1 - 2 * (q[1] ** 2 + q[2] ** 2)) + v.velocity()[2] * 2 * (q[0] * q[2] - q[3] * q[1]))) : 0;
 	A.update({ car: !!v, rpm: v ? v.rpm() : 0, throttle: v ? input.gas : 0, speed: sp, altitude: Math.max(0, p[1] - 40), sea: clamp(1 - ground / 14, 0, 1) * 0.8, skid: v?.grounded() ? Math.max(clamp((side - 3) / 8, 0, 1), state.slip ?? 0) : 0 });
-	S.update(dt, focus, camera); S.updateEnv(renderer); S.updateMirror(renderer, dt, focus, [...S.mirrorHidden(), v ? v.mesh : hero]); FX.update(dt, renderer.domElement.height, 1 - S.env.night * 0.75); Spray.update(dt, camera, renderer.domElement.height, GFX[save.gfx].spray); lightSpots(); Mirror.update(renderer, camera, focus);
+	S.update(dt, focus, camera); S.updateEnv(renderer); S.updateMirror(renderer, dt, focus, [...S.mirrorHidden(), v ? v.mesh : hero]); FX.update(dt, renderer.domElement.height, 1 - S.env.night * 0.75); Spray.update(dt, camera, renderer.domElement.height, GFX[save.gfx].spray); Rain.update(dt, camera, renderer.domElement.height, v ? v.velocity() : state.playing ? player.v : [0, 0, 0], +save.rain * GFX[save.gfx].rain); lightSpots(); Mirror.update(renderer, camera, focus);
 	if (GFX[save.gfx].msaa) Post.render(renderer, S.scene, camera); else renderer.render(S.scene, camera);
 	if (save.fps === 1 && ++slow > 90) { slow = 0; const d = clamp(dynamic * (avg > 21 ? 0.88 : avg < 14 ? 1.06 : 1), 0.55, 1); if (Math.abs(d - dynamic) > 0.02) { dynamic = d; resize(); } }
 }
@@ -548,7 +549,7 @@ async function boot()
 		await stage('Plantando a mata', '60%'); await Promise.all(['700', '800'].map(w => document.fonts?.load(`${w} 32px "Barlow Condensed"`))).catch(() => {});
 		renderer = new T.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' }); renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap; renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.82;
 		camera = new T.PerspectiveCamera(62, 1, 0.3, 2600);
-		S.build(); FX.init(S.scene); Spray.init(S.scene); await stage('Estacionando os carros', '80%'); populate(); buildSpots(); drawMapImage();
+		S.build(); FX.init(S.scene); Spray.init(S.scene); Rain.init(S.scene); S.hiddenInMirror.push(Rain.mesh); await stage('Estacionando os carros', '80%'); populate(); buildSpots(); drawMapImage();
 		hero = M.makePerson({ cap: 0xff5a3c, bag: true }); S.scene.add(hero); headlight = new T.SpotLight(0xfff1cf, 0, 70, 0.5, 0.6, 1.4); S.scene.add(headlight, headlight.target);
 		const s = save.pos && heightAt(save.pos[0], save.pos[2]) > 0.3 ? save.pos : [W.TOWN.x + 3, 0, 636]; player = new P.Character([s[0], groundAt(s[0], s[2]) + 0.4, s[2]]); cam.yaw = save.pos ? 0 : -1.35; hero.rotation.y = cam.yaw; focus.set(...player.p);
 		S.setTime(save.clock ? save.hour : S.SUNSET); initInput($('touch')); bindMenus(); text('money', cash(save.money));
@@ -558,7 +559,7 @@ async function boot()
 	document.body.classList.replace('loading', 'menu'); show('load', false); show('bar', false); show('play', true); show('full', !window.IlhaApp && !!document.documentElement.requestFullscreen); show('keys', matchMedia('(pointer:fine)').matches);
 	const hot = window.claude?.hot; hot?.snapshot?.(() => { store(); return { save }; });
 	setInterval(() => state.playing && !state.paused && store(), 10000); addEventListener('pagehide', store);
-	window.game = { state, save, vehicles, camera, get player() { return player; }, cam, input, enter, startRace, startDelivery, setTime: S.setTime, spots, renderer, races: W.races, simulate, updateMission, traffic, lamps, props, W, P, S, FX, Post, Mirror, Spray, groundAt, enterShop: openShop, fps: () => 1000 / avg };
+	window.game = { state, save, vehicles, camera, get player() { return player; }, cam, input, enter, startRace, startDelivery, setTime: S.setTime, spots, renderer, races: W.races, simulate, updateMission, traffic, lamps, props, W, P, S, FX, Post, Mirror, Spray, Rain, groundAt, enterShop: openShop, fps: () => 1000 / avg };
 	last = performance.now(); requestAnimationFrame(loop);
 }
 const hotReady = window.claude?.hot?.ready;

@@ -8,7 +8,7 @@ import { mirror, pbr } from './materials.js';
 
 const { N, CELL, HALF, heights, clamp, lerp, smooth, heightAt } = W;
 export const scene = new T.Scene();
-export const uniforms = { uTime: { value: 0 }, uNoise: { value: null }, uRoad: { value: null }, uHeight: { value: null }, uSun: { value: new T.Vector3(0, 1, 0) }, uSunColor: { value: new T.Color() }, uTop: { value: new T.Color() }, uHorizon: { value: new T.Color() }, uNight: { value: 0 }, uDetail: { value: null }, uAoWorld: { value: null }, uAoTown: { value: null }, uPlanar: { value: null }, uPlanarSoft: { value: null }, uPlanarM: { value: new T.Matrix4() }, uPlane: { value: new T.Vector4(0, 1, 0, 0) }, uPlanarOn: { value: 0 }, uLights: { value: 0 }, uSpots: { value: Array.from({ length: 4 }, () => new T.Vector4(0, -999, 0, 1)) }, uSpotColors: { value: Array.from({ length: 4 }, () => new T.Color(0, 0, 0)) }, uEnvB: mirror.uEnvB };
+export const uniforms = { uTime: { value: 0 }, uNoise: { value: null }, uRoad: { value: null }, uHeight: { value: null }, uSun: { value: new T.Vector3(0, 1, 0) }, uSunColor: { value: new T.Color() }, uTop: { value: new T.Color() }, uHorizon: { value: new T.Color() }, uNight: { value: 0 }, uDetail: { value: null }, uAoWorld: { value: null }, uAoTown: { value: null }, uPlanar: { value: null }, uPlanarSoft: { value: null }, uPlanarM: { value: new T.Matrix4() }, uPlane: { value: new T.Vector4(0, 1, 0, 0) }, uPlanarOn: { value: 0 }, uLights: { value: 0 }, uSpots: { value: Array.from({ length: 4 }, () => new T.Vector4(0, -999, 0, 1)) }, uSpotColors: { value: Array.from({ length: 4 }, () => new T.Color(0, 0, 0)) }, uEnvB: mirror.uEnvB, uRain: mirror.uRain };
 export const sun = new T.DirectionalLight(0xffffff, 3);		// All other light comes from the sky itself, see updateEnv
 // Soft shadow edges from a tent filter over 3 x 3 texels. It is tied to the texels of the map instead of to noise on the screen, so edges do not sparkle in motion.
 // Shadows fade out towards the border of the map.
@@ -55,7 +55,13 @@ function terrain()
 		s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 			precision highp sampler2DArray;
 			varying vec3 vW; varying vec3 vN; uniform sampler2D uNoise, uRoad, uAoWorld, uAoTown; uniform sampler2DArray uDetail;
-			uniform sampler2D uPlanar, uPlanarSoft; uniform samplerCube uEnvB; uniform mat4 uPlanarM; uniform vec4 uPlane, uSpots[4]; uniform vec3 uSpotColors[4]; uniform float uPlanarOn, uLights, uTime; float gWet, gPuddle, gLamp;
+			uniform sampler2D uPlanar, uPlanarSoft; uniform samplerCube uEnvB; uniform mat4 uPlanarM; uniform vec4 uPlane, uSpots[4]; uniform vec3 uSpotColors[4]; uniform float uPlanarOn, uLights, uTime, uRain; float gWet, gPuddle, gLamp;
+			// Rings of falling drops. Every cell has one that spreads, fades, and comes back somewhere else.
+			vec2 rings(vec2 p, float size, float seed) {
+				vec2 q = p / size, c = floor(q); float h = fract(sin(dot(c, vec2(127.1, 311.7)) + seed) * 43758.5453), t = uTime * 1.5 + h * 7.0, n = floor(t); t -= n;
+				vec2 at = fract(sin(vec2(dot(c, vec2(269.5, 183.3)), dot(c, vec2(419.2, 371.9))) + mod(n, 61.0) * 7.13 + seed) * 43758.5453) * 0.4 + 0.3, o = fract(q) - at; float l = length(o), w = (l - t * 0.3) / 0.045;
+				return o / max(l, 1e-3) * sin(w * 3.0) * exp(-w * w) * (1.0 - t) * (1.0 - t);
+			}
 			float gHeight, gNear, gOcc, gRough;
 			vec3 C(float r, float g, float b) { return pow(vec3(r, g, b) / 255.0, vec3(2.2)); }
 			vec4 D(float layer, vec2 uv, float far) { vec4 a = texture(uDetail, vec3(uv, layer)), b = texture(uDetail, vec3(uv.yx * 0.19 + 0.37, layer)); return mix(a, b, 0.25 + 0.5 * far); }
@@ -115,13 +121,14 @@ function terrain()
 			reflectedLight.directDiffuse += near * diffuseColor.rgb;
 			if (gWet > 0.01) {
 				vec3 up = normalize(uPlane.xyz), toCam = normalize(cameraPosition - vW), rip = vec3(texture2D(uNoise, vW.xz / 1.7 + uTime * 0.03).rg - texture2D(uNoise, vW.zx / 2.3 - uTime * 0.025).rg, 0.0);
+				float close = uRain * gPuddle * (1.0 - smoothstep(12.0, 28.0, dist)); if (close > 0.01) rip.xy = rip.xy * 0.5 + (rings(vW.xz, 0.3, 0.0) + rings(vW.zx + 5.3, 0.43, 3.1).yx) * close * 4.5;
 				float off = dot(uPlane, vec4(vW, 1.0)), fres = 0.02 + 0.98 * pow(1.0 - saturate(dot(up, toCam)), 5.0); vec4 q = uPlanarM * vec4(vW - uPlane.xyz * off, 1.0); vec2 m = q.xy / q.w;
 				float ok = uPlanarOn * (1.0 - smoothstep(0.25, 1.1, abs(off))) * step(0.0, q.w) * smoothstep(0.0, 0.006, min(min(m.x, m.y), min(1.0 - m.x, 1.0 - m.y))); m = clamp(m, 0.002, 0.998);
-				vec3 mir = reflect(-toCam, normalize(up + rip.xzy * 0.03)); mir.y = abs(mir.y); vec3 cube = min(textureLod(uEnvB, mir, 1.5).rgb, vec3(6.0));
+				vec3 mir = reflect(-toCam, normalize(up + rip.xzy * 0.05)); mir.y = abs(mir.y); vec3 cube = min(textureLod(uEnvB, mir, 1.5).rgb, vec3(6.0));
 				vec2 grit = (vec2(dA.a, dA.r) - 0.5) * 0.05 * gNear;
 				vec3 sharp = mix(cube, texture2D(uPlanar, m + rip.xy * 0.007).rgb, ok), soft = mix(min(textureLod(uEnvB, mir, 4.0).rgb, vec3(2.0)), texture2D(uPlanarSoft, m + grit).rgb, ok);
 				vec3 damp = soft * (0.05 + 0.5 * fres) * (0.55 + 0.5 * dA.a);
-				reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, mix(damp, sharp * min(1.0, fres * 1.25 + 0.03), gPuddle), gWet); reflectedLight.directSpecular *= mix(1.0, 0.12, gPuddle);
+				reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, mix(damp, sharp * min(1.0, fres * 1.25 + 0.03) * (1.0 + clamp(dot(rip.xy, vec2(0.8, 0.6)) * close * 0.9, -0.7, 2.0)), gPuddle), gWet); reflectedLight.directSpecular *= mix(1.0, 0.12, gPuddle);
 			}`);
 	};
 	const Q = 32, S = Q + 1, count = Math.ceil((N - 1) / Q);
@@ -415,7 +422,7 @@ function fitShadow(focus, camera)
 
 export function update(dt, focus, camera)
 {
-	uniforms.uTime.value += dt;
+	uniforms.uTime.value += dt; mirror.uClock.value = uniforms.uTime.value % 600;
 	sky.position.copy(camera.position); water.position.set(Math.round(camera.position.x / 100) * 100, 0, Math.round(camera.position.z / 100) * 100);
 	spinning.forEach(m => m.rotation.z += dt * 0.9); beam.rotation.y += dt * 0.6;
 	fitShadow(focus, camera);

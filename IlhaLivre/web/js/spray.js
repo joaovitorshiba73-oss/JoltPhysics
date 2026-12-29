@@ -4,8 +4,8 @@ import * as T from 'three';
 import { uniforms } from './scene.js';
 
 const RECORDS = 260, DROPS = 40, G = 9.8;		// One record is one wheel at one moment
-let geo, mesh, from, move, cursor = 0, clock = 0;
-const u = { uTime: { value: 0 }, uPixel: { value: 0.002 }, uShare: { value: 1 }, uSun: uniforms.uSun, uSunColor: uniforms.uSunColor, uHorizon: uniforms.uHorizon, uTop: uniforms.uTop, uNight: uniforms.uNight };
+let geo, mesh, mist, from, move, cursor = 0, clock = 0, mistFrom, mistMove;
+const u = { uTime: { value: 0 }, uPixel: { value: 0.002 }, uShare: { value: 1 }, uSun: uniforms.uSun, uSunColor: uniforms.uSunColor, uHorizon: uniforms.uHorizon, uTop: uniforms.uTop, uNight: uniforms.uNight, uNoise: uniforms.uNoise };
 
 export function init(scene)
 {
@@ -39,11 +39,30 @@ export function init(scene)
 				#include <colorspace_fragment>
 			}` }));
 	mesh.frustumCulled = false; mesh.renderOrder = 4; scene.add(mesh);
+	// Fine water behind the tyres: soft puffs that rise, grow and vanish. They thin out close to the camera so that the view stays clear.
+	const g = new T.InstancedBufferGeometry(); g.instanceCount = RECORDS; g.setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+	mistFrom = new T.InstancedBufferAttribute(from.array, 4); mistMove = new T.InstancedBufferAttribute(move.array, 4); g.setAttribute('aFrom', mistFrom); g.setAttribute('aMove', mistMove);
+	mist = new T.Mesh(g, new T.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false,
+		vertexShader: `attribute vec4 aFrom, aMove; uniform float uTime, uShare; varying float vA, vL; varying vec2 vQ; varying vec3 vW;
+			void main() {
+				float r = fract(sin(float(gl_InstanceID) * 12.9898) * 43758.5453), r2 = fract(r * 57.31), s = length(aMove.xz), life = 0.55 + 0.45 * r, t = (uTime - aFrom.w) / life, power = aMove.w; vec3 along = vec3(aMove.x, 0.0, aMove.z) / max(s, 0.01);
+				vec3 p = aFrom.xyz - along * 0.3 + aMove.xyz * vec3(0.35, 0.0, 0.35) * t * life * (1.0 - 0.4 * t) + vec3(along.z, 0.0, -along.x) * (r2 - 0.5) * (0.2 + t * 0.7); p.y += 0.06 + (0.5 + 0.03 * s) * t * (1.3 - 0.5 * t) * (0.6 + 0.6 * r);
+				float size = mix(0.08, 0.3 + 0.022 * min(s, 30.0), sqrt(clamp(t, 0.0, 1.0))); vec4 c = viewMatrix * vec4(p, 1.0); float dist = -c.z, a = r * 6.283 + t * (r2 - 0.5) * 2.0; c.xy += mat2(cos(a), sin(a), -sin(a), cos(a)) * position.xy * size;
+				bool on = t >= 0.0 && t < 1.0 && s > 3.0 && dist > 0.6 && r2 < 0.45 + uShare * 0.5; vA = smoothstep(0.0, 0.12, t) * (1.0 - t) * sqrt(power) * smoothstep(3.0, 18.0, s) * smoothstep(1.2, 6.0, dist) * 0.6; vQ = position.xy; vW = p; vL = r;
+				gl_Position = on ? projectionMatrix * c : vec4(2.0, 2.0, 2.0, 1.0);
+			}`,
+		fragmentShader: `varying float vA, vL; varying vec2 vQ; varying vec3 vW; uniform vec3 uSun, uSunColor, uHorizon, uTop; uniform sampler2D uNoise;
+			void main() {
+				float n = texture2D(uNoise, vQ * 0.16 + vL * 7.0).r, d = length(vQ), a = vA * smoothstep(1.0, 0.15, d + (n - 0.5) * 0.9); if (a < 0.003) discard;
+				float s = max(dot(normalize(vW - cameraPosition), uSun), 0.0); vec3 c = mix(uHorizon, uTop, 0.5) * 1.0 + uSunColor * (0.16 + 0.6 * pow(s, 6.0)) + 0.02; gl_FragColor = vec4(c, a);
+				#include <tonemapping_fragment>
+				#include <colorspace_fragment>
+			}` })); mist.frustumCulled = false; mist.renderOrder = 4; scene.add(mist);
 }
 
 // power: 0..1 share of the drops, more in puddles than on damp road
 export function emit(x, y, z, vx, vz, power)
 {
-	const i = cursor; cursor = (cursor + 1) % RECORDS; from.array.set([x, y + 0.02, z, clock], i * 4); move.array.set([vx, 0, vz, power], i * 4); from.needsUpdate = move.needsUpdate = true;
+	const i = cursor; cursor = (cursor + 1) % RECORDS; from.array.set([x, y + 0.02, z, clock], i * 4); move.array.set([vx, 0, vz, power], i * 4); from.needsUpdate = move.needsUpdate = mistFrom.needsUpdate = mistMove.needsUpdate = true;
 }
-export function update(dt, camera, height, share = 1) { clock += dt; u.uTime.value = clock; u.uShare.value = share; u.uPixel.value = 2 * Math.tan(camera.fov * Math.PI / 360) / camera.zoom / height; mesh.visible = share > 0; }
+export function update(dt, camera, height, share = 1) { clock += dt; u.uTime.value = clock; u.uShare.value = share; u.uPixel.value = 2 * Math.tan(camera.fov * Math.PI / 360) / camera.zoom / height; mesh.visible = mist.visible = share > 0; }

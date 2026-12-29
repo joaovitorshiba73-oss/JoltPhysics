@@ -10,7 +10,9 @@ It uses the published [JoltPhysics.js](https://github.com/jrouwe/JoltPhysics.js)
 - `web/js/materials.js`: roughness and metalness of every material, wear noise and reflections. The surroundings are captured into a small cube map as the player moves; the lightest graphics setting reflects the sky only.
 - `web/js/reflection.js`: planar reflection of the wet road, drawn by a mirrored camera. Puddles use it sharp, damp asphalt blurred. Off in the lightest setting, which reflects the captured surroundings instead.
 - `web/js/post.js`: high dynamic range picture, ambient occlusion, sunbeams that follow the shadow map, bloom at six sizes and grading (skipped by the lightest graphics setting).
-- `web/js/spray.js`: water from the tyres, animated entirely in the vertex shader. `effects.js`: smoke, dust and skid marks.
+- `web/js/formula.js`: the open wheel racing car, a single mesh lofted from cross sections, with one material number per part and bones for the wheels.
+- `web/js/rain.js`: 9000 streaks of rain in a box that travels with the camera. Rings on puddles are in `scene.js`, beads on paint in `materials.js`.
+- `web/js/spray.js`: drops and mist from the tyres, animated entirely in the vertex shader. `effects.js`: smoke, dust and skid marks.
 - `web/js/main.js`: game loop, missions, garage, maps and menus.
 - `android/`: full screen WebView host that serves `web/` from the APK, so the game works offline.
 

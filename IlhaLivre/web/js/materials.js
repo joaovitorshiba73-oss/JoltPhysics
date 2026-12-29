@@ -23,7 +23,7 @@ const byColor = new Map(Object.entries(PALETTE).flatMap(([name, list]) => list.m
 export const surfaceOf = color => byColor.get(color) ?? SURFACES.painted;
 
 // Two captures of the surroundings that are blended when a new one is ready (see scene.js)
-export const mirror = { uEnvA: { value: null }, uEnvB: { value: null }, uEnvMix: { value: 1 }, uWear: { value: null } };
+export const mirror = { uEnvA: { value: null }, uEnvB: { value: null }, uEnvMix: { value: 1 }, uWear: { value: null }, uRain: { value: 1 }, uClock: { value: 0 } };
 
 function wearTexture()
 {
@@ -35,9 +35,9 @@ function wearTexture()
 
 // Adds local reflections to a standard material.
 // wear: uneven roughness from noise. parts: roughness and metalness per vertex. glass: reflections stay visible on see-through panes.
-export function pbr(m, name, { wear = false, parts = false, glass = false, strength = 0.85 } = {})
+export function pbr(m, name, { wear = false, parts = false, glass = false, drops = false, strength = 0.85 } = {})
 {
-	const before = m.onBeforeCompile, D = m.defines ??= {}; if (wear) D.WEAR = ''; if (parts) D.PARTS = ''; if (glass) D.PANE = ''; D.MIRROR = strength.toFixed(2);
+	const before = m.onBeforeCompile, D = m.defines ??= {}; if (wear) D.WEAR = ''; if (parts) D.PARTS = ''; if (drops) D.DROPS = ''; if (glass) D.PANE = ''; D.MIRROR = strength.toFixed(2);
 	m.customProgramCacheKey = () => `pbr-${name}`;
 	m.onBeforeCompile = (s, r) =>
 	{
@@ -94,6 +94,22 @@ radiance = surroundings(geometryViewDir, geometryNormal, material.roughness) * M
 			#else
 			float metalnessFactor = metalness * (1.0 - 0.4 * grime);
 			#endif`);
+		// Rain on the lacquer: beads that sit still on top, and some that run down the sides
+		if (drops) s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+			uniform mat3 normalMatrix; uniform float uRain, uClock; float gBead;
+			vec3 beads(vec2 p, float size, float slide) {
+				vec2 q = p / size; float col = floor(q.x); q.y += slide * uClock * (0.4 + fract(sin(col * 12.9898) * 43758.5453)); vec2 c = floor(q), h = fract(sin(vec2(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)))) * 43758.5453), o = fract(q) - 0.3 - 0.4 * h;
+				o.y *= slide > 0.0 ? 0.6 : 1.0; float r = 0.1 + 0.2 * fract(h.x * 7.7), l = length(o); return step(0.45, fract(h.y * 5.3)) * step(l, r) * vec3(o / r, 1.0);
+			}`)
+			.replace('#include <clearcoat_normal_fragment_maps>', `#include <clearcoat_normal_fragment_maps>
+			gBead = 0.0; float wet = uRain * (1.0 - smoothstep(2.0, 6.0, length(vViewPosition)));
+			if (wet > 0.01) {
+				vec3 an = abs(normalize(vON)); bool sx = an.x > max(an.y, an.z), sy = !sx && an.y > an.z; vec2 face = sx ? vO.zy : sy ? vO.xz : vO.xy; float slide = sy ? 0.0 : 1.2;
+				vec3 b = beads(face, 0.028, 0.0), b2 = beads(face + 3.7, 0.055, slide); if (b2.z > 0.0) b = b2; b *= wet; vec3 tilt = sx ? vec3(0.0, b.y, b.x) : sy ? vec3(b.x, 0.0, b.y) : vec3(b.xy, 0.0);
+				gBead = b.z; clearcoatNormal = normalize(clearcoatNormal + normalMatrix * tilt * 0.6);
+				vec3 toEye = normalize(vViewPosition); clearcoatNormal = normalize(clearcoatNormal + toEye * max(0.0, 0.4 - dot(clearcoatNormal, toEye)));		// Never past the rim, that would turn black
+			}`)
+			.replace('#include <aomap_fragment>', '#include <aomap_fragment>\nclearcoatSpecularIndirect *= 1.0 + 1.6 * gBead;');
 		if (parts) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `
 			float gk = step(0.5, vS.z) * (1.0 - smoothstep(5.0, 14.0, length(vViewPosition))), gs = vS.z > 1.5 ? 5.0 : 9.0;
 			float gh = (texture2D(uWear, vO.zy * gs).g * tw.x + texture2D(uWear, vO.xz * gs).g * tw.y + texture2D(uWear, vO.xy * gs).g * tw.z) * 0.004;
@@ -106,4 +122,4 @@ radiance = surroundings(geometryViewDir, geometryNormal, material.roughness) * M
 }
 
 // Lacquered paint: satin colour below, a smooth transparent layer on top
-export const coat = color => pbr(new T.MeshPhysicalMaterial({ color, vertexColors: true, roughness: 0.4, metalness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03 }), 'coat', { wear: true, strength: 0.9 });
+export const coat = color => pbr(new T.MeshPhysicalMaterial({ color, vertexColors: true, roughness: 0.4, metalness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03 }), 'coat', { wear: true, drops: true, strength: 0.9 });
