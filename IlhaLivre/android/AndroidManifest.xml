@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.ilhalivre" android:versionCode="16" android:versionName="2.13">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.ilhalivre" android:versionCode="17" android:versionName="2.14">
 	<uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
-	<!-- The WebView needs INTERNET to open an https origin, even though every request is answered from the APK -->
+	<!-- INTERNET: the WebView needs it to open an https origin, although every file comes from the APK, and playing online connects the players with it -->
 	<uses-permission android:name="android.permission.INTERNET"/>
 	<uses-permission android:name="android.permission.VIBRATE"/>
 	<uses-feature android:glEsVersion="0x00030000" android:required="true"/>

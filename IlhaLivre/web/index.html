@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Ilha Livre</title>
-<meta name="claude:search" content="Ilha Livre is a 3D open world game in Portuguese set on a tropical Brazilian island. The player walks, swims, rides a motorcycle and drives fourteen different cars with real physics, each with its own engine sound: jeep, classic beetle, pickup, supercar, V8 muscle car, sedan, small hatchback, SUV, rally car, van, electric car, rear engined classic coupe, V12 roadster and formula racer. In the workshop the car stands in a dark studio, where body kits, fender flares, splitters, wings, wheels, ride height, lamp colours, decals and paint are tried on and bought. Every car has a data sheet in a bright hangar, and the garage shows them one by one on a dark mirror in front of a sun in the colour of the car. The characters are round headed velvet figures: the player with a backwards cap and an orange bandana, police officers and sixteen different townspeople. The map fills the screen and can be moved and zoomed. On foot the player picks one of nine weapons from a weapon wheel, aims, shoots and trains at a shooting range on the beach. The player runs deliveries and races, jumps ramps, finds 30 kites and upgrades vehicles. Set at sunset in the rain on wet roads, with an optional day and night cycle. Touch controls in landscape, plus keyboard and gamepad; sandbox driving adventure, mundo aberto, GTA-like without violence.">
+<meta name="claude:search" content="Ilha Livre is a 3D open world game in Portuguese set on a tropical Brazilian island. The player walks, swims, rides a motorcycle and drives fourteen different cars with real physics, each with its own engine sound: jeep, classic beetle, pickup, supercar, V8 muscle car, sedan, small hatchback, SUV, rally car, van, electric car, rear engined classic coupe, V12 roadster and formula racer. In the workshop the car stands in a dark studio, where body kits, fender flares, splitters, wings, wheels, ride height, lamp colours, decals and paint are tried on and bought. Every car has a data sheet in a bright hangar, and the garage shows them one by one on a dark mirror in front of a sun in the colour of the car. The characters are round headed velvet figures: the player with a backwards cap and an orange bandana, police officers and sixteen different townspeople. The bank in town can be robbed: blow up the vault, grab the money bags and lose the police cars. Up to four friends can play online in a room with a four letter code. The map fills the screen and can be moved and zoomed. On foot the player picks one of nine weapons from a weapon wheel, aims, shoots and trains at a shooting range on the beach. The player runs deliveries and races, jumps ramps, finds 30 kites and upgrades vehicles. Set at sunset in the rain on wet roads, with an optional day and night cycle. Touch controls in landscape, plus keyboard and gamepad; sandbox driving adventure, mundo aberto, GTA-like without violence.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
@@ -21,6 +21,7 @@
 	</div>
 	<div id="goal" hidden><b id="goalText"></b><span id="goalSub"></span></div>
 	<div class="tr">
+		<div id="stars" role="img" aria-label="Procurado pela polícia" hidden><svg viewBox="0 0 24 24"><path d="M12 2.500l2.900 6.300 6.800.8-5 4.700 1.300 6.800L12 17.700l-6 3.400 1.300-6.800-5-4.700 6.800-.8z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2.500l2.900 6.300 6.800.8-5 4.700 1.300 6.800L12 17.700l-6 3.400 1.300-6.800-5-4.700 6.800-.8z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2.500l2.900 6.300 6.800.8-5 4.700 1.300 6.800L12 17.700l-6 3.400 1.300-6.800-5-4.700 6.800-.8z"/></svg></div>
 		<strong id="money">R$ 0</strong>
 		<button data-press="call" aria-label="Escolher carro" title="Escolher carro"><svg viewBox="0 0 24 24"><path d="M4 16v-4l2-5h12l2 5v4M4 12h16M4 16h16v3h-3v-3M4 16v3h3v-3"/></svg></button>
 		<button data-press="pause" aria-label="Pausar" title="Pausar"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
@@ -46,6 +47,7 @@
 		<button data-press="tune" aria-label="Oficina" title="Oficina"><svg viewBox="0 0 24 24"><path d="M12 2.500a9.500 9.500 0 1 0 .1 0M12 5.500a6.500 6.500 0 1 0 .1 0M12 10.500a1.500 1.500 0 1 0 .1 0M12 10.500v-5M13.400 11.500l4.800-1.600M12.900 13.200l3 4.100M11.100 13.200l-3 4.100M10.600 11.500 5.800 9.900"/></svg></button>
 	</div>
 	<div class="drive" id="pedals"><button data-hold="gas" aria-label="Acelerar"><svg viewBox="0 0 24 32"><path d="M7 3h10l1.500 25h-13zM8.500 8h7M8.200 13h7.600M7.900 18h8.200M7.600 23h8.800"/></svg></button><button data-hold="brake" aria-label="Freio"><svg viewBox="0 0 30 24"><path d="M4 5h22v13H4zM9 5v13M15 5v13M21 5v13"/></svg></button></div>
+	<div id="caught" hidden><i></i><span>Estão te prendendo</span></div>
 	<div id="toast" role="status"></div>
 	<div id="count"></div>
 </div>
@@ -59,14 +61,19 @@
 	<h1>Ilha<br>Livre</h1>
 	<p id="load">Carregando a física</p>
 	<div id="bar"><i></i></div>
-	<nav><button id="play" hidden><b>Jogar</b><span id="resumeNote"></span></button><button id="options" hidden>Ajustes</button><button id="full" hidden>Tela cheia</button></nav>
+	<nav><button id="play" hidden><b>Jogar</b><span id="resumeNote"></span></button><button id="online" hidden>Online</button><button id="options" hidden>Ajustes</button><button id="full" hidden>Tela cheia</button></nav>
 	<p id="keys" hidden>WASD anda e dirige, espaço pula ou freia, F entra no carro, C abre a garagem, H buzina, E aciona, M abre o mapa, Q abre as armas, mouse atira e mira, R recarrega.</p>
 </section>
 
 <section id="pause" hidden>
-	<header><nav role="tablist"><button role="tab" data-tab="map">Mapa</button><button role="tab" data-tab="progress">Progresso</button><button role="tab" data-tab="settings">Ajustes</button></nav><button id="fullPause" class="round" aria-label="Tela cheia" title="Tela cheia"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button><button id="resume">Continuar</button></header>
+	<header><nav role="tablist"><button role="tab" data-tab="map">Mapa</button><button role="tab" data-tab="progress">Progresso</button><button role="tab" data-tab="online">Online</button><button role="tab" data-tab="settings">Ajustes</button></nav><button id="fullPause" class="round" aria-label="Tela cheia" title="Tela cheia"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button><button id="resume">Continuar</button></header>
 	<div data-page="map"><canvas id="bigmap" aria-label="Mapa da ilha"></canvas><p id="mapNote"></p><div class="tools"><button id="mapIn" class="round" aria-label="Aproximar"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><button id="mapOut" class="round" aria-label="Afastar"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button><button id="mapMe" class="round" aria-label="Onde eu estou"><svg viewBox="0 0 24 24"><path d="M12 3l7 18-7-4-7 4z"/></svg></button></div><button id="unstuck">Voltar à estrada</button></div>
 	<div data-page="progress" hidden><div id="stats"></div></div>
+	<div data-page="online" hidden><div id="net">
+		<div id="netOff"><label for="netName"><span>Seu nome</span><input id="netName" type="text" maxlength="14" placeholder="Jogador" autocomplete="off" spellcheck="false"></label>
+			<div class="ways"><div><h3>Criar uma sala</h3><p>Você recebe um código de quatro letras e manda para até três amigos.</p><button id="netOpen">Criar sala</button></div><div><h3>Entrar com um código</h3><p>Digite o código que o seu amigo mandou.</p><div class="enter"><input id="netCode" type="text" maxlength="4" placeholder="ABCD" aria-label="Código da sala" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="netJoin">Entrar</button></div></div></div></div>
+		<div id="netOn" hidden><div><span>Código da sala</span><strong id="netShow"></strong><p>Quem estiver com o jogo aberto digita esse código em Online.</p><button id="netLeave">Sair da sala</button></div><div id="netList"></div></div>
+		<p id="netNote" role="status"></p></div></div>
 	<div data-page="settings" hidden><div id="settings">
 		<label for="gfx"><span>Gráficos</span><select id="gfx"><option value="0">Leve</option><option value="1">Equilibrado</option><option value="2">Alto</option></select></label>
 		<label for="hours"><span>Hora do dia</span><select id="hours"><option value="0">Pôr do sol</option><option value="1">Dia e noite</option></select></label>

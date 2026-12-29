@@ -17,7 +17,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.Collections;
 
-/** Full screen host for the game. All files are served from the APK, nothing is loaded from the network. */
+/** Full screen host for the game. All files are served from the APK. Only playing online uses the network. */
 public class MainActivity extends Activity
 {
 	private static final String ORIGIN = "https://appassets.androidplatform.net/";

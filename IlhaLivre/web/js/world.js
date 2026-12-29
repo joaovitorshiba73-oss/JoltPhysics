@@ -315,11 +315,12 @@ function layoutTown()
 				for (let j = 0; j < 2; ++j)
 				{
 					const cw = 56 / cols, x = cx - 28 + cw * (i + 0.5), z = cz + (j ? 13 : -13);
-					const garage = bx === 1 && bz === 2 && j === 0 && i === 1, post = bx === 2 && bz === 1 && j === 0 && i === 1;
+					const bank = bx === 2 && bz === 2 && j === 0 && i === 1, garage = bx === 1 && bz === 2 && j === 0 && i === 1, post = bx === 2 && bz === 1 && j === 0 && i === 1;
 					const w = garage || post ? 15 : cw - 1.5 - R() * 3, d = 20 + R() * 3;
 					const floors = garage || post ? 1 : beach && j ? 5 + Math.floor(R() * 5) : R() < 0.55 ? 1 + Math.floor(R() * 2) : 3 + Math.floor(R() * 3);
 					const face = j ? 1 : -1;
 					buildings.push({ x, z: z + face * (25.5 - 13 - d / 2), y: TOWN.h, w, d, h: (garage || post ? 1.4 : 1) * 3.2 * floors, r: 0, color: garage ? 0xe8825d : post ? 0xf2c14e : pick(WALLS), roof: !garage && !post && floors < 3 && R() < 0.75 ? 'hip' : 'flat', shop: true, sign: garage ? 'OFICINA' : post ? 'ENTREGAS' : null, face });
+					if (bank) Object.assign(buildings.at(-1), { w: 16, d: 22, h: 6.1, z: cz - 14.5, roof: 'flat', shop: false, bank: true });
 					if (garage) { GARAGE.x = x; GARAGE.z = cz - 32.5 + 7.5 - 1; }
 					if (post) { DELIVERY.x = x; DELIVERY.z = cz - 32.5 + 7.5 - 1; }
 				}

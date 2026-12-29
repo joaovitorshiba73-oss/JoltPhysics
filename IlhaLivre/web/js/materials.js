@@ -137,7 +137,8 @@ const ART = `
 		else if (uArt < 3.5) k = spray(v + 0.03 + 0.05 * sin((t - 0.2) * 5.0));
 		else if (uArt < 4.5) { float c = texture2D(uWear, vO.zy * 0.31 + 0.2 + vO.x * 0.2).r; k = smoothstep(0.49, 0.5, c); }
 		else if (uArt < 5.5) { vec2 g = side > 0.5 ? p.zy : p.zx; g = mat2(0.707, 0.707, -0.707, 0.707) * g / 0.052; float d = length(fract(g) - 0.5), w = fwidth(g.x) + 0.02; k = 1.0 - smoothstep(-w, w, d - 0.78 * smoothstep(0.38, 0.95, t)); }
-		else { vec2 g = floor(vec2(p.z, v + 0.09) / 0.09); k = side * spray(abs(v) - 0.09) * mod(g.x + g.y, 2.0); }
+		else if (uArt < 6.5) { vec2 g = floor(vec2(p.z, v + 0.09) / 0.09); k = side * spray(abs(v) - 0.09) * mod(g.x + g.y, 2.0); }
+		else k = side * max(spray(abs(v) - 0.14), spray(abs(v + 0.2) - 0.018));		// Patrol car
 		diffuseColor.rgb = mix(diffuseColor.rgb, uInk, k);
 	}`;
 export function coat(color)

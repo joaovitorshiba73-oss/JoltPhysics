@@ -44,7 +44,7 @@ export function build()
 	g.lineWidth = 9; g.beginPath(); g.moveTo(q(W.AIRFIELD.x), q(W.AIRFIELD.z - 200)); g.lineTo(q(W.AIRFIELD.x), q(W.AIRFIELD.z + 200)); g.stroke(); g.fillStyle = '#9fb0b699'; for (const b of W.buildings) g.fillRect(q(b.x - b.w / 2), q(b.z - b.d / 2), b.w / k, b.d / k);
 	for (const [id, w, h] of [['minimap', PLANE, PLANE], ['marks', WIDE, HIGH]]) { const e = $(id); e.width = w * SHARP; e.height = h * SHARP; }
 }
-const ICONS = { aim: 'M0-6A6 6 0 1 0 .1-6M0-3A3 3 0 1 0 .1-3', box: 'M-6-3 0-6 6-3V4L0 7-6 4ZM-6-3 0 0 6-3M0 0V7', wrench: 'M-7 5 0-2A4.6 4.6 0 0 1 5-7L3-4 4-2 6-1 8-4A4.6 4.6 0 0 1 2 1L-4 8Z', flag: 'M-4 7V-6H6L3-2 6 2H-4', pin: 'M0 7C-5 1-5-1-5-2a5 5 0 0 1 10 0C5-1 5 1 0 7Z' }, paths = {};
+const ICONS = { aim: 'M0-6A6 6 0 1 0 .1-6M0-3A3 3 0 1 0 .1-3', box: 'M-6-3 0-6 6-3V4L0 7-6 4ZM-6-3 0 0 6-3M0 0V7', wrench: 'M-7 5 0-2A4.6 4.6 0 0 1 5-7L3-4 4-2 6-1 8-4A4.6 4.6 0 0 1 2 1L-4 8Z', flag: 'M-4 7V-6H6L3-2 6 2H-4', vault: 'M-7-3 0-7 7-3ZM-5-2H-3V4H-5ZM-1-2H1V4H-1ZM3-2H5V4H3ZM-7 5H7V7H-7Z', pin: 'M0 7C-5 1-5-1-5-2a5 5 0 0 1 10 0C5-1 5 1 0 7Z' }, paths = {};
 // s: { x, z, yaw (camera), heading (player), zoom, icons: [{ x, z, icon, color, edge }] }
 export function map(s)
 {

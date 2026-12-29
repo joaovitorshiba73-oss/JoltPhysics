@@ -34,7 +34,7 @@ export function build(scene, landmarks, terrainMat)
 	const cell = b => { const k = Math.abs(b.x - W.TOWN.x) < 160 && Math.abs(b.z - W.TOWN.z) < 150 ? `${b.x < W.TOWN.x},${b.z < W.TOWN.z}` : `${Math.round(b.x / 200)};${Math.round(b.z / 200)}`; if (!cells.has(k)) cells.set(k, { walls: sets.map(() => new M.Builder()), roof: new M.Builder(), props: new M.Builder() }); return cells.get(k); };
 	for (const b of W.buildings)
 	{
-		const g = cell(b), { props } = g, c = Math.cos(b.r), s = Math.sin(b.r), P = (x, y, z) => v(b.x + x * c + z * s, b.y + y, b.z - x * s + z * c), hw = b.w / 2, hd = b.d / 2;
+		if (b.bank) continue; const g = cell(b), { props } = g, c = Math.cos(b.r), s = Math.sin(b.r), P = (x, y, z) => v(b.x + x * c + z * s, b.y + y, b.z - x * s + z * c), hw = b.w / 2, hd = b.d / 2;
 		const box = (w, h, d, x, y, z, col, rx = 0) => { const p = P(x, y, z); props.box(w, h, d, p.x, p.y, p.z, col, b.r, rx); };
 		const style = b.church || b.roof === 'hip' ? 0 : b.h > 13 ? (R() < 0.55 ? 1 : 2) : b.h > 9 ? (R() < 0.5 ? 2 : 0) : R() < 0.5 ? 0 : 2, base = b.base ?? 0, split = b.shop ? 3.2 : base, off = Math.floor(R() * 4) / 4, TRIM = 0xefe8da;
 		[[-hw, hd, hw, hd, b.w, 0], [hw, hd, hw, -hd, b.d, 1], [hw, -hd, -hw, -hd, b.w, 2], [-hw, -hd, -hw, hd, b.d, 3]].forEach(([x0, z0, x1, z1, len, side]) =>

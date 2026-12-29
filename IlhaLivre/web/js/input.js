@@ -49,7 +49,7 @@ export function initInput(surface)
 	steer.addEventListener('pointerdown', e => { steer.setPointerCapture(e.pointerId); held.add(e.pointerId); aim(e); e.preventDefault(); }); steer.addEventListener('pointermove', e => { if (held.has(e.pointerId)) aim(e); }); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) steer.addEventListener(t, drop);
 	for (const b of document.querySelectorAll('[data-press]')) b.addEventListener('click', () => input.pressed.add(b.dataset.press));
 	const MAP = { KeyE: 'action', KeyF: 'car', KeyM: 'map', Escape: 'pause', KeyC: 'call', Space: 'jump', KeyR: 'reload', KeyQ: 'wheel', Tab: 'wheel' };
-	addEventListener('keydown', e => { if (e.target.closest?.('button') && (e.code === 'Space' || e.code === 'Enter')) return; if (!e.repeat && MAP[e.code]) input.pressed.add(MAP[e.code]); keys.add(e.code); if (/Arrow|Space|Tab/.test(e.code)) e.preventDefault(); });
+	addEventListener('keydown', e => { if (e.target.matches?.('input[type=text]')) return; if (e.target.closest?.('button') && (e.code === 'Space' || e.code === 'Enter')) return; if (!e.repeat && MAP[e.code]) input.pressed.add(MAP[e.code]); keys.add(e.code); if (/Arrow|Space|Tab/.test(e.code)) e.preventDefault(); });
 	addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => { keys.clear(); for (const k in touch) touch[k] = 0; mouse.fire = mouse.aim = 0; });
 	document.addEventListener('contextmenu', e => e.preventDefault());
 }

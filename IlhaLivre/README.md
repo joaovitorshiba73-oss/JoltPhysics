@@ -21,6 +21,8 @@ It uses the published [JoltPhysics.js](https://github.com/jrouwe/JoltPhysics.js)
 - `web/js/guns.js`: the nine weapons, their painted finishes and the pictures for the wheel.
 - `web/js/arms.js`: holding, aiming, firing, bullet hits, the weapon wheel and the shooting range.
 - `web/js/salon.js`: the garage, cars on a dark mirror. `bigmap.js`: the full screen map.
+- `web/js/bank.js`: the bank, with a hall, a vault and lamps computed in the shader. `heist.js`: the robbery from alarm to hideout. `police.js`: patrol cars that follow the road network, officers on foot, wanted stars.
+- `web/js/net.js`: rooms for up to four players, connected directly over WebRTC. The public PeerJS server only introduces them. `friends.js`: how the others are drawn, and the page to open or join a room.
 - `web/js/studio.js`: the workshop, with its own scene, camera, parts list and prices, and the hangar with the data sheet of every car. `bodykit.js`: shapes flares, splitters, skirts, diffusers, wings and wheels along the measured outlines of any road car. Decals are drawn in the paint shader in `materials.js`.
 - `web/js/people.js`: the velvet characters: the player, the police and the townspeople, on foot and at the wheel.
 - `web/js/main.js`: game loop, missions, garage, maps and menus.
