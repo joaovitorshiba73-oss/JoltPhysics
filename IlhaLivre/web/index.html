@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Ilha Livre</title>
-<meta name="claude:search" content="Ilha Livre is a 3D open world game in Portuguese set on a tropical Brazilian island. The player walks, swims and rides a motorcycle and drives three cars and a formula racer with real physics, runs deliveries and races, jumps ramps, finds 30 kites and upgrades vehicles. Set at sunset in the rain on wet roads, with an optional day and night cycle. Touch controls in landscape, plus keyboard and gamepad; sandbox driving adventure, mundo aberto, GTA-like without violence.">
+<meta name="claude:search" content="Ilha Livre is a 3D open world game in Portuguese set on a tropical Brazilian island. The player walks, swims, rides a motorcycle and drives twelve different cars with real physics, each with its own engine sound: jeep, classic beetle, pickup, supercar, V8 muscle car, sedan, small hatchback, SUV, rally car, van, electric car and formula racer. The player runs deliveries and races, jumps ramps, finds 30 kites and upgrades vehicles. Set at sunset in the rain on wet roads, with an optional day and night cycle. Touch controls in landscape, plus keyboard and gamepad; sandbox driving adventure, mundo aberto, GTA-like without violence.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
@@ -19,7 +19,7 @@
 	</div>
 	<div id="goal" hidden><b id="goalText"></b><span id="goalSub"></span></div>
 	<div class="tr">
-		<button data-press="call" aria-label="Chamar carro" title="Chamar carro"><svg viewBox="0 0 24 24"><path d="M4 16v-4l2-5h12l2 5v4M4 12h16M4 16h16v3h-3v-3M4 16v3h3v-3"/></svg></button>
+		<button data-press="call" aria-label="Escolher carro" title="Escolher carro"><svg viewBox="0 0 24 24"><path d="M4 16v-4l2-5h12l2 5v4M4 12h16M4 16h16v3h-3v-3M4 16v3h3v-3"/></svg></button>
 		<button data-press="pause" aria-label="Pausar" title="Pausar"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
 	</div>
 	<div id="speed" hidden><b id="kmh">0</b><span>km/h</span><i id="nitroBar"><u></u></i></div>
@@ -32,6 +32,7 @@
 	<div class="pad drive">
 		<button data-press="car">Sair</button>
 		<button data-hold="nitro" id="nitro" hidden>Nitro</button>
+		<button data-hold="horn">Buzina</button>
 		<button data-hold="hand">Freio de mão</button>
 		<i></i>
 		<button data-hold="brake" class="big">Freio</button>
@@ -46,7 +47,7 @@
 	<p id="load">Carregando a física</p>
 	<div id="bar"><i></i></div>
 	<div class="row"><button id="play" class="main" hidden>Jogar</button><button id="full" hidden>Tela cheia</button></div>
-	<p id="keys" hidden>No teclado: WASD anda e dirige, espaço pula ou freia, F entra no carro, E aciona, M abre o mapa.</p>
+	<p id="keys" hidden>No teclado: WASD anda e dirige, espaço pula ou freia, F entra no carro, C escolhe o carro, H buzina, E aciona, M abre o mapa.</p>
 </section>
 
 <section id="pause" class="sheet" hidden>
@@ -72,6 +73,13 @@
 		<div id="items"></div>
 		<h3>Pintura, R$ 100</h3><div id="paints"></div>
 		<button id="leave" class="main">Voltar para a rua</button>
+	</div>
+</section>
+<section id="cars" class="sheet" hidden>
+	<div class="side">
+		<h2>Seus carros</h2><p>Toque em um para ele vir até você.</p>
+		<div id="fleet"></div>
+		<div class="row"><button id="closeCars" class="main">Fechar</button><button id="reset" hidden>Voltar à estrada</button></div>
 	</div>
 </section>
 <div id="turn"><p>Vire o celular de lado para jogar melhor</p></div>

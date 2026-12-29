@@ -64,6 +64,8 @@ label{display:flex;justify-content:space-between;align-items:center;gap:16px;min
 select{font:500 18px 'Barlow Condensed','Roboto Condensed',sans-serif-condensed,sans-serif;min-height:42px;border:2px solid var(--ink);border-radius:8px;background:#fff;color:var(--ink);padding:0 8px;max-width:62%}
 input[type=range]{width:200px;accent-color:var(--coral)}input[type=checkbox]{width:26px;height:26px;accent-color:var(--coral)}
 #shop{right:auto;width:min(500px,100%)}
+#cars{right:auto;width:min(680px,100%)}#cars .side{width:100%;max-width:none}#fleet{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px;margin:0 0 14px}
+#fleet button{display:grid;grid-template-columns:22px 1fr;gap:0 12px;align-items:center;text-align:left;padding:8px 14px;min-height:58px}#fleet i{grid-row:span 2;width:22px;height:22px;border-radius:50%;border:2px solid var(--ink)}#fleet b{line-height:1.1}#fleet span{font-weight:500;font-size:15px;line-height:1.15}#fleet .on{background:var(--sun)}
 #items{display:grid;gap:8px}#items button{display:flex;justify-content:space-between;align-items:center;background:var(--sea);color:#fff;text-align:left;min-height:54px}
 #items span{font-weight:500}
 #paints{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}#paints button{width:46px;padding:0;border:3px solid #10313a33}#paints button.on{border-color:var(--ink)}

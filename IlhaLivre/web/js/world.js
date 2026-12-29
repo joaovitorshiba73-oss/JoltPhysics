@@ -281,9 +281,9 @@ export function generate()
 
 	spawns.push(
 		{ type: 'jipe', x: TOWN.x + 6, z: 628, r: Math.PI / 2 }, { type: 'moto', x: TOWN.x - 5, z: 637, r: -Math.PI / 2 }, { type: 'moto', x: AIRFIELD.x + 8, z: AIRFIELD.z - 142, r: 0 }, { type: 'besouro', x: GARAGE.x + 16, z: gz[2] + 7, r: Math.PI / 2 },
-		{ type: 'picape', x: gx[3] + 7, z: gz[1] + 25, r: 0 }, { type: 'raio', x: gx[4] - 20, z: gz[4] + 7, r: -Math.PI / 2 },
-		{ type: 'raio', x: AIRFIELD.x + 4, z: AIRFIELD.z - 150, r: 0 }, { type: 'jipe', x: VILLAGE.x + 14, z: VILLAGE.z + 6, r: 0.4 },
-		{ type: 'picape', x: LIGHTHOUSE.x - 17, z: LIGHTHOUSE.z + 6, r: 1.2 }, { type: 'besouro', x: -60, z: -602, r: 1.6 });
+		{ type: 'picape', x: gx[3] + 7, z: gz[1] + 25, r: 0 }, { type: 'raio', x: gx[4] - 20, z: gz[4] + 7, r: -Math.PI / 2 }, { type: 'vento', x: AIRFIELD.x + 4, z: AIRFIELD.z - 150, r: 0 }, { type: 'serrano', x: VILLAGE.x + 14, z: VILLAGE.z + 6, r: 0.4 },
+		{ type: 'perua', x: LIGHTHOUSE.x - 17, z: LIGHTHOUSE.z + 6, r: 1.2 }, { type: 'pulga', x: -60, z: -602, r: 1.6 }, { type: 'trovao', x: gx[1] + 7, z: gz[3] + 32, r: Math.PI }, { type: 'farol', x: gx[2] + 7, z: gz[2] + 30, r: 0 },
+		{ type: 'faisca', x: gx[3] - 30, z: gz[3] + 7, r: Math.PI / 2 }, { type: 'cascalho', x: AIRFIELD.x - 5, z: AIRFIELD.z - 150, r: 0 });
 
 	ramps.push({ x: AIRFIELD.x, z: AIRFIELD.z + 30, r: 0, w: 8, l: 13, a: 0.27 }, { x: AIRFIELD.x, z: AIRFIELD.z + 92, r: Math.PI, w: 8, l: 13, a: 0.27 },
 		{ x: 128, z: 646, r: -Math.PI / 2, w: 7, l: 10, a: 0.25 }, { x: 330, z: 105, r: 0.3, w: 7, l: 11, a: 0.24 }, { x: -40, z: -622, r: Math.PI / 2, w: 7, l: 10, a: 0.25 });

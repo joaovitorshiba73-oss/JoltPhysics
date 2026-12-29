@@ -11,6 +11,7 @@ import * as Mirror from './reflection.js';
 import * as Spray from './spray.js';
 import * as Rain from './rain.js';
 import { SPECS } from './specs.js';
+import { load as loadCars } from './cars.js';
 import { input, initInput, poll, settings as look } from './input.js';
 
 const $ = id => document.getElementById(id), { heightAt, groundAt, clamp, lerp } = W;
@@ -71,7 +72,7 @@ function populate()
 	const prop = (kind, x, z, dy = 0) =>
 	{
 		const [g, shape, mass, h] = kinds[kind], m = M.mesh(g), b = P.addDynamic(shape, [x, groundAt(x, z) + h + dy, z], flat, { mass, restitution: kind === 'ball' ? 0.75 : 0.1, friction: 0.6, angularDamping: 0.3, linearDamping: kind === 'ball' ? 0.25 : 0.05 });
-		S.scene.add(m); props.push({ b, m });
+		S.scene.add(m); props.push({ b, m, kind });
 	};
 	for (let i = 0; i < 10; ++i) prop('cone', W.AIRFIELD.x + (i % 2 ? 6 : -6), W.AIRFIELD.z - 110 + i * 9);
 	for (let y = 0; y < 3; ++y) for (let i = 0; i < 4 - y; ++i) prop('crate', W.AIRFIELD.x - 1.7 + i * 1.08 + y * 0.54, W.AIRFIELD.z + 150, y * 1.01);
@@ -87,11 +88,11 @@ function populate()
 	}
 	W.kites.forEach((k, i) => { const m = M.mesh(kiteMeshes.geo ??= M.kiteGeometry()); m.position.set(k.x, k.y, k.z); m.visible = !save.kites.includes(i); S.scene.add(m); kiteMeshes.push(m); });
 
-	const ring = W.roads[0].p, n = ring.length - 1, types = ['besouro', 'picape', 'jipe', 'besouro', 'picape', 'jipe'], colors = [0xf4f4f4, 0x3b6ea5, 0x6aa84f, 0xd96c6c, 0xf2c14e, 0x5b5f66];
+	const ring = W.roads[0].p, n = ring.length - 1, types = ['farol', 'perua', 'pulga', 'serrano', 'besouro', 'picape', 'faisca', 'trovao'], colors = [0xb9bec2, 0xd98a3c, 0xc8371e, 0xe8e6e0, 0xf2c14e, 0x3b6ea5, 0x1f8a5b, 0x23272a];
 	types.forEach((type, i) =>
 	{
-		const s = SPECS[type], b = P.addKinematic(P.boxShape(s.box.w / 2, -M.carGround(type) - 0.03, s.box.l / 2 + 0.2), [ring[i * 9][0], 60, ring[i * 9][1]], flat, { mass: s.mass, friction: 0.55, angularDamping: 0.4 }), m = M.makeCar(type, colors[i], { shirt: [0x20a39e, 0xffffff, 0xff5a3c, 0x2b59c3, 0xe85a9b, 0x6aa84f][i], skin: [0x9a6440, 0x5a3a26, 0xc98d66][i % 3], hair: 0x1c120d });
-		S.scene.add(m); traffic.push({ b, m, type, ground: M.carGround(type), s: n / types.length * i, dir: i % 2 ? 1 : -1, v: 0, max: 11 + i % 3 });
+		const s = SPECS[type], b = P.addKinematic(P.boxShape(s.box.w / 2, -M.carGround(type) - 0.03, s.box.l / 2 + 0.2), [ring[i * 9][0], 60 + i, ring[i * 9][1]], flat, { mass: s.mass, friction: 0.55, angularDamping: 0.4 }), m = M.makeCar(type, colors[i], { shirt: [0x20a39e, 0xffffff, 0xff5a3c, 0x2b59c3, 0xe85a9b, 0x6aa84f][i % 6], skin: [0x9a6440, 0x5a3a26, 0xc98d66][i % 3], hair: 0x1c120d });
+		S.scene.add(m); traffic.push({ id: i, b, m, type, ground: M.carGround(type), s: n / types.length * i, dir: i % 2 ? 1 : -1, v: 0, max: 11 + i % 3 });
 	});
 	const R = W.rng(12), skins = [0x5a3a26, 0x9a6440, 0xc98d66, 0xe3b08c, 0x7a4c30], shirts = [0xff5a3c, 0x20a39e, 0xffffff, 0xffd23f, 0x2b59c3, 0xe85a9b, 0x6aa84f], hairs = [0x1c120d, 0x3a2416, 0x8a8a8a, 0x6b3f1d];
 	for (let i = 0; i < 16; ++i)
@@ -219,14 +220,14 @@ function drawShop()
 }
 
 // ---- Vehicles -------------------------------------------------------------------------------
-function enter(v) { if (state.car) state.car.mesh.driver.visible = false; state.car = v; v.mesh.driver.visible = true; save.last = v.type; v.setTuning(torque()); hero.visible = false; document.body.classList.add('driving'); show('speed', true); show('nitro', save.nitro > 0); show('nitroBar', save.nitro > 0); cam.idle = 9; toast(SPECS[v.type].name, '', 1300); A.sfx.tap(); }
+function enter(v) { if (state.car) state.car.mesh.driver.visible = false; state.car = v; v.mesh.driver.visible = true; save.last = v.type; v.setTuning(torque()); hero.visible = false; document.body.classList.add('driving'); show('speed', true); show('nitro', save.nitro > 0); show('nitroBar', save.nitro > 0); cam.idle = 9; toast(SPECS[v.type].name, SPECS[v.type].about, 2200); A.engineOn(v.type); }
 function exit()
 {
 	const v = state.car; if (Math.abs(v.forwardSpeed()) > 6) { toast('Pare antes de sair', '', 1200); return; }
 	const [x, y, z, w] = v.q, rx = 1 - 2 * (y * y + z * z), rz = 2 * (x * z - w * y); let side = 1.9;
 	if (P.castRay(v.p[0], v.p[1] + 0.4, v.p[2], rx * 2.6, 0, rz * 2.6) < 1) side = -1.9;
 	const px = v.p[0] + rx * side, pz = v.p[2] + rz * side;
-	v.park(); v.mesh.driver.visible = false; state.car = null; player.setPosition([px, Math.max(groundAt(px, pz), v.p[1] - 1) + 0.25, pz]); hero.visible = true; hero.rotation.y = cam.yaw;
+	v.park(); v.mesh.driver.visible = false; state.car = null; A.engineOff(v.type); player.setPosition([px, Math.max(groundAt(px, pz), v.p[1] - 1) + 0.25, pz]); hero.visible = true; hero.rotation.y = cam.yaw;
 	document.body.classList.remove('driving'); show('speed', false);
 }
 function nearestRoad(x, z)
@@ -236,11 +237,21 @@ function nearestRoad(x, z)
 	return best;
 }
 function placeCar(v, x, z) { const [rx, rz, a] = nearestRoad(x, z); v.teleport([rx, heightAt(rx, rz) - M.carGround(v.type) + 0.3, rz], P.yaw(a)); if (state.car === v) { cam.yaw = a; cam.idle = 9; } }
-function callCar()
+// The list of cars. Choosing one while driving parks the current one and puts the player in the new one.
+function openCars()
 {
-	if (state.car) { if (state.mission?.type !== 'race' || state.car.upY() < 0.4) placeCar(state.car, state.car.p[0], state.car.p[2]); return; }
-	if (state.call > 0) return; state.call = 4;
-	const v = vehicles.find(o => o.type === save.last) ?? vehicles[0]; placeCar(v, player.p[0] + 3, player.p[2]); v.park();
+	if (state.mission?.type === 'race') { unstuck(); return; } state.paused = true; show('cars', true); show('hud', false); show('reset', !!state.car); const box = $('fleet'); box.textContent = '';
+	for (const type of new Set([save.last, ...Object.keys(SPECS)])) { const b = document.createElement('button'), i = document.createElement('i'), a = document.createElement('b'), s = document.createElement('span'); i.style.background = hex(save.colors[type] ?? SPECS[type].color); a.textContent = SPECS[type].name; s.textContent = SPECS[type].about; b.append(i, a, s); b.onclick = () => { closeCars(); callCar(type); }; b.classList.toggle('on', state.car?.type === type); box.append(b); }
+}
+function closeCars() { show('cars', false); show('hud', true); state.paused = false; input.pressed.clear(); }
+function callCar(type)
+{
+	if (state.car)
+	{
+		const old = state.car, v = vehicles.find(o => o.type === type); if (!v || v === old) { unstuck(); return; } const [x, , z] = old.p, [rx, rz, a] = nearestRoad(x, z); old.park(); A.engineOff(old.type); placeCar(v, x, z);
+		if (Math.hypot(rx - x, rz - z) < 9) old.teleport([rx + Math.cos(a) * 7, groundAt(rx + Math.cos(a) * 7, rz - Math.sin(a) * 7) - M.carGround(old.type) + 0.3, rz - Math.sin(a) * 7], P.yaw(a)); enter(v); cam.yaw = P.heading(v.q); return;
+	}
+	const v = vehicles.find(o => o.type === type) ?? vehicles[0]; placeCar(v, player.p[0] + 3, player.p[2]); v.park();
 	const d = Math.hypot(v.p[0] - player.p[0], v.p[2] - player.p[2]); toast(`${SPECS[v.type].name} chegou`, d > 25 ? `Está na estrada, a ${Math.round(d)} m` : '', 2200);
 	if (d > 25 && !state.mission) state.waypoint = [v.p[0], v.p[2]];
 }
@@ -251,10 +262,10 @@ const qe = new T.Euler(0, 0, 0, 'YXZ'), qq = new T.Quaternion();
 let lastSpeed = 0;
 function simulate(dt)
 {
-	const v = state.car, waiting = state.mission?.type === 'race' && state.mission.wait > 0;
+	const v = state.car, waiting = state.mission?.type === 'race' && state.mission.wait > 0; state.waiting = waiting;
 	if (v)
 	{
-		let gas = input.gas - input.brake; if (waiting || state.wet > 0) gas = 0;
+		A.horn(!!input.horn, v.type); let gas = input.gas - input.brake; if (waiting || state.wet > 0) gas = 0;
 		for (let i = 0; i < v.wheelState.length; ++i) { const w = v.wheelState[i]; if (w.contact) v.setSurface(i, W.surfaceAt(w.p[0], w.p[2])); }
 		v.resist(dt); hitLamps(v);
 		v.drive(gas, input.x, input.hand || waiting, dt);
@@ -273,15 +284,15 @@ function simulate(dt)
 	moveTraffic(dt); trafficSpray(dt);
 	for (const p of props) if (p.b.p[1] < 0.6 && p.b.body.IsActive()) p.b.float(p.lift ?? 1.6, dt);
 	for (const o of vehicles) if (o.p[1] < 0.3 && o.body.IsActive()) o.float(0.92, dt);
-	P.step(dt);
+	P.step(dt); knocks();
 	if (v)
 	{
-		v.readWheels(true); wheelEffects(v, dt);
-		if (v.grounded()) { if (state.air > 0.9) landed(state.air); state.air = 0; } else state.air += dt;
-		const sp = Math.hypot(...v.velocity()), hit = lastSpeed - sp; if (hit > 3.5) { FX.burst(v.p[0], v.p[1], v.p[2], Math.min(14, hit * 1.5), [0.55, 0.5, 0.45], 2.5); state.shake = Math.min(0.5, hit * 0.035); A.sfx.hit(hit * 0.06); buzz(Math.min(80, hit * 8)); } lastSpeed = sp;
+		v.readWheels(true); wheelEffects(v, dt); rattle(v, dt);
+		if (v.grounded()) { if (state.air > 0.25) A.play('bump', Math.min(1.3, 0.35 + state.air), { p: v.p, rate: 0.85 }); if (state.air > 0.9) landed(state.air); state.air = 0; } else state.air += dt;
+		const sp = Math.hypot(...v.velocity()), hit = lastSpeed - sp; if (hit > 3.5) { FX.burst(v.p[0], v.p[1], v.p[2], Math.min(14, hit * 1.5), [0.55, 0.5, 0.45], 2.5); state.shake = Math.min(0.5, hit * 0.035); A.crash(hit, v.p); buzz(Math.min(80, hit * 8)); } lastSpeed = sp;
 		state.flip = v.upY() < 0.35 && sp < 2.5 ? (state.flip ?? 0) + dt : 0;
 		if (state.flip > 1.6) { placeCar(v, v.p[0], v.p[2]); state.flip = state.air = 0; toast(SPECS[v.type].moto ? 'Moto de pé' : 'Carro desvirado', '', 1500); }
-		if (v.p[1] < -0.35) { if (!state.wet) FX.burst(v.p[0], 0.2, v.p[2], 16, [0.9, 0.95, 1], 4, 0.6); state.wet = (state.wet || 0) + dt; } else state.wet = 0;
+		if (v.p[1] < -0.35) { if (!state.wet) FX.burst(v.p[0], 0.2, v.p[2], 16, [0.9, 0.95, 1], 4, 0.6), A.play('splash', 1, { p: v.p }); state.wet = (state.wet || 0) + dt; } else state.wet = 0;
 		if (state.wet > 2.6) { state.wet = 0; placeCar(v, v.p[0], v.p[2]); toast(`${SPECS[v.type].moto ? 'Moto resgatada' : 'Carro resgatado'} do mar`, '', 2000); state.air = 0; }
 	}
 }
@@ -294,17 +305,17 @@ function hitLamps(v)
 		if (!l.body) continue; const dx = l.x - v.p[0], dz = l.z - v.p[2], a = (dx * vx + dz * vz) / s, b = Math.abs(dx * vz - dz * vx) / s;
 		if (a < 0 || a > SPECS[v.type].box.l / 2 + 0.25 + s * STEP * 2 || b > (SPECS[v.type].moto ? 0.4 : 1.15)) continue;
 		P.removeStatic(l.body); l.body = null; const o = S.breakLamp(l.i), t = P.addDynamic(P.cylinderShape(2.7, 0.1), o.pos, o.quat, { mass: 70, friction: 0.6, angularDamping: 0.2 });
-		t.impulse(vx * 25, 90, vz * 25); props.push({ b: t, m: o.mesh, lift: 0.7 }); FX.burst(l.x, W.PAVE_Y + 0.4, l.z, 10, [1, 0.85, 0.5], 3, 0.15); A.sfx.hit(0.4);
+		t.impulse(vx * 25, 90, vz * 25); props.push({ b: t, m: o.mesh, lift: 0.7, kind: 'pole' }); FX.burst(l.x, W.PAVE_Y + 0.4, l.z, 10, [1, 0.85, 0.5], 3, 0.15); A.play('pole', 0.8, { p: [l.x, 8, l.z] }); A.play('glass', 0.3, { p: [l.x, 11, l.z], late: 0.05 });
 	}
 }
 const DUST = [[0.8, 0.8, 0.82], [0.75, 0.72, 0.66], [0.5, 0.42, 0.28], [0.86, 0.74, 0.52]];
 let dustClock = 0;
 function wheelEffects(v, dt)
 {
-	const [vx, vy, vz] = v.velocity(), [x, y, z, w] = v.q, fx = 2 * (x * z + w * y), fz = 1 - 2 * (x * x + y * y), forward = v.forwardSpeed(), side = Math.abs(vx * fz - vz * fx), speed = Math.hypot(vx, vz); dustClock += dt; state.slip = 0;
+	const [vx, vy, vz] = v.velocity(), [x, y, z, w] = v.q, fx = 2 * (x * z + w * y), fz = 1 - 2 * (x * x + y * y), forward = v.forwardSpeed(), side = Math.abs(vx * fz - vz * fx), speed = Math.hypot(vx, vz); dustClock += dt; state.slip = state.slide = 0;
 	v.wheelState.forEach((o, i) =>
 	{
-		const kind = v.surface[i], slip = o.contact ? Math.max(side - 1.6, Math.abs(o.speed - forward) - 2.2, input.hand && i >= v.front ? speed - 2 : 0) : 0, hard = kind < 2; if (hard) state.slip = Math.max(state.slip, clamp(slip / 6, 0, 1));
+		const kind = v.surface[i], slip = o.contact ? Math.max(side - 1.6, Math.abs(o.speed - forward) - 2.2, input.hand && i >= v.front ? speed - 2 : 0) : 0, hard = kind < 2; if (hard) state.slip = Math.max(state.slip, clamp(slip / 6, 0, 1)); else state.slide = Math.max(state.slide, clamp(slip / 7, 0, 1));
 		if (slip > 0.4 && speed > 1.5) FX.mark(i, o.p, [vz / speed, -vx / speed], Math.min(hard ? 0.6 : 0.4, slip * 0.14), hard ? [0.01, 0.01, 0.012] : [0.09, 0.06, 0.03]); else FX.mark(i, null);
 		if (dustClock > 0.035 && o.contact && (hard ? slip > 2 : speed > 5 || slip > 1.5)) FX.puff(o.p[0], o.p[1] + 0.15, o.p[2], vx * 0.18 + Math.random() - 0.5, 0.6 + Math.random() * 0.6, vz * 0.18 + Math.random() - 0.5, hard ? 0.4 : 0.5, hard ? 0.9 : 1.2, hard ? Math.min(0.1, slip * 0.02) : Math.min(0.34, 0.06 + speed * 0.012 + slip * 0.03), DUST[Math.max(0, kind)]);
 	});
@@ -322,6 +333,58 @@ function trafficSpray(dt)
 		const [x, y, z, w] = c.b.q, hx = 2 * (x * z + w * y), hz = 1 - 2 * (x * x + y * y), s = SPECS[c.type];
 		for (const k of [-1, 1]) { const px = c.x + hx * s.axle[1] + hz * k * s.track / 2, pz = c.z + hz * s.axle[1] - hx * k * s.track / 2; Spray.emit(px, heightAt(px, pz), pz, hx * c.v, hz * c.v, 0.16 + 0.24 * S.puddleAt(px, pz)); }
 	}
+}
+// ---- What can be heard ----------------------------------------------------------------------
+const PIPES = { raio: [[0, -0.02, -2.32]], moto: [[0.17, -0.3, -0.75]] }, KNOCK = { crate: 'wood', barrel: 'drum', cone: 'cone', ball: 'ball', pole: 'drum' };
+// Loose objects that suddenly change speed have hit something
+function knocks()
+{
+	const me = focusPos();
+	for (const o of props)
+	{
+		if (!o.b.body.IsActive()) { o.v = null; continue; } const n = o.b.velocity(), w = o.v; o.v = n; if (!w || (o.quiet = (o.quiet ?? 0) - STEP) > 0) continue;
+		const j = Math.hypot(n[0] - w[0], n[1] - w[1], n[2] - w[2]); if (j < 1.4 || Math.hypot(o.b.p[0] - me[0], o.b.p[2] - me[2]) > 80) continue; o.quiet = 0.09; A.play(KNOCK[o.kind], Math.min(0.9, j * 0.09), { p: o.b.p, rate: 1.15 - Math.min(0.3, j * 0.02) });
+	}
+	for (const c of traffic) if (c.crash > 0) { const n = c.b.velocity(), w = c.pv; c.pv = n; if (w) { const j = Math.hypot(n[0] - w[0], n[1] - w[1], n[2] - w[2]); if (j > 3) A.crash(j, c.b.p); } } else c.pv = null;
+}
+// Suspension, puddles, and bodywork that drags along a wall or the ground
+let rattled = 0, splashed = 0;
+function rattle(v, dt)
+{
+	rattled -= dt; splashed -= dt; const s = Math.abs(v.forwardSpeed()), [x, y, z, w] = v.q, spec = SPECS[v.type]; let jolt = 0, puddle = 0;
+	v.wheelState.forEach((o, i) => { if (o.last !== undefined && o.contact) jolt = Math.max(jolt, Math.abs(o.y - o.last) / dt); o.last = o.y; if (o.contact && v.surface[i] === 0) puddle = Math.max(puddle, S.puddleAt(o.p[0], o.p[2])); });
+	if (jolt > 1.1 && rattled < 0) { rattled = 0.11; A.play('bump', Math.min(0.75, (jolt - 0.7) * 0.2), { p: v.p }); }
+	if (puddle > 0.55 && !v.inPuddle && s > 4 && splashed < 0) { splashed = 0.25; A.play('puddle', Math.min(0.6, 0.1 + s * 0.02), { p: v.p, rate: 1.15 - s * 0.006 }); } v.inPuddle = puddle > 0.4;
+	const rx = 1 - 2 * (y * y + z * z), rz = 2 * (x * z - w * y), reach = spec.box.w / 2 + 0.22; let touch = v.upY() < 0.45 && s + Math.abs(v.velocity()[1]) > 1 ? 1 : 0;
+	if (!spec.moto && s > 2.5 && !touch) for (const k of [reach, -reach]) if (P.castRay(v.p[0], v.p[1], v.p[2], rx * k, 0, rz * k) < 1) touch = 1; state.scrape = touch ? clamp(s / 12, 0.25, 1) : Math.max(0, (state.scrape ?? 0) - dt * 6);
+}
+let stride = 0, wasUp = true, wasSwim = false;
+function listen(dt, p, v, speed, ground)
+{
+	const e = camera.matrixWorld.elements, vel = v ? v.velocity() : player.v, inTown = clamp(1.6 - Math.max(Math.abs(p[0] - W.TOWN.x) / 150, Math.abs(p[2] - W.TOWN.z) / 135) * 1.0, 0, 0.6) / 0.6, share = [0, 0, 0, 0]; let n = 0;
+	if (v) v.wheelState.forEach((o, i) => { if (o.contact) ++share[Math.max(0, v.surface[i])]; ++n; });
+	else if (state.playing)
+	{
+		const s = Math.hypot(player.v[0], player.v[2]), kind = W.surfaceAt(p[0], p[2]), step = kind > 1 ? 'stepSoft' : +save.rain || p[1] < 0.3 ? 'stepWet' : 'stepHard', beat = Math.floor(phase / Math.PI);
+		if (beat !== stride) { stride = beat; if (player.swimming) { if (s > 0.5 && beat % 2) A.play('stroke', 0.3); } else if (player.ground && s > 0.8) A.play(step, 0.1 + s * 0.016, { rate: kind === 1 ? 1.1 : 1 }); }
+		if (player.ground && !wasUp && !player.swimming) { A.play(step, 0.4); A.play('bump', 0.16); } if (!player.ground && wasUp && player.v[1] > 3) A.play(step, 0.2, { rate: 1.2 }); wasUp = player.ground; if (player.swimming && !wasSwim) A.play('splash', 0.6); wasSwim = player.swimming;
+	}
+	A.update(dt, {
+		active: state.playing, ear: { x: camera.position.x, y: camera.position.y, z: camera.position.z, rx: e[0], rz: e[2], vx: vel[0], vz: vel[2] }, rain: +save.rain, night: S.env.night, town: inTown, trees: ground > 2, sea: clamp(1 - ground / 14, 0, 1) * clamp(1 - (p[1] - ground) / 60, 0, 1), altitude: Math.max(0, p[1] - 40), fall: v ? 0 : Math.abs(player.v[1]) > 9 ? Math.abs(player.v[1]) : 0,
+		turbine: Math.max(...W.TURBINES.map(([x, z]) => clamp(1 - Math.hypot(x - p[0], z - p[2]) / 90, 0, 1) ** 2)),
+		car: v ? { type: v.type, rev: v.rev(), gear: v.gear(), gas: input.gas || (input.brake && v.forwardSpeed() < 0.5 ? input.brake * 0.5 : 0), brake: v.forwardSpeed() > 0.5 ? input.brake : 0, hand: !!input.hand, nitro: !!state.boost, speed, free: state.waiting || !v.grounded(), ground: share.map(k => k / n), slip: v.grounded() ? [state.slip ?? 0, state.slide ?? 0] : [0, 0], scrape: state.scrape ?? 0 } : null,
+		traffic: traffic.filter(c => c.x !== undefined && !(c.crash > 0)).map(c => { const [x, y, z, w] = c.b.q; return { id: c.id, type: c.type, x: c.x, y: c.b.p[1], z: c.z, vx: 2 * (x * z + w * y) * c.v, vz: (1 - 2 * (x * x + y * y)) * c.v, v: c.v }; }),
+	});
+}
+// Exhaust: haze while idling, soot from the diesels under load, flames with every backfire
+let hazeClock = 0; const out = new T.Vector3();
+function exhaust(dt, v)
+{
+	const pops = A.events.splice(0); if (!v || v.type === 'faisca') return; const m = v.mesh.matrixWorld, pipes = v.mesh.pipes ?? PIPES[v.type], [vx, vy, vz] = v.velocity(), [x, y, z, w] = v.q, bx = -2 * (x * z + w * y), bz = -(1 - 2 * (x * x + y * y)), diesel = v.type === 'jipe' || v.type === 'picape', gas = input.gas, s = Math.abs(v.forwardSpeed());
+	const at = (p, back) => { out.set(p[0], p[1], p[2] - back).applyMatrix4(m); return out; };
+	for (const k of pops) for (const p of pipes) for (let i = 0; i < 3; ++i) { at(p, 0.08 + i * 0.11 * k); FX.puff(out.x, out.y, out.z, vx + bx * 3, vy, vz + bz * 3, 0.32 - i * 0.07, 0.09 + 0.03 * i, 0.95, i ? [9, 3.2, 0.5] : [5, 5, 9]); }
+	if ((hazeClock += dt) < (gas ? 0.05 : 0.11) || s > 22) return; hazeClock = 0; const p = pipes[Math.floor(Math.random() * pipes.length)]; at(p, 0.05); const k = diesel && gas > 0.4 && s < 14;
+	FX.puff(out.x, out.y, out.z, vx * 0.5 + bx * (0.7 + gas * 1.6), 0.25 + vy * 0.5, vz * 0.5 + bz * (0.7 + gas * 1.6), k ? 0.42 : 0.26, k ? 1 : 0.8, k ? 0.32 : 0.085, k ? [0.05, 0.05, 0.055] : [0.72, 0.73, 0.76]);
 }
 // Red light from the tail lamps on the road: the player's vehicle first, then the closest traffic
 const tailAt = new T.Vector3();
@@ -355,12 +418,12 @@ function moveTraffic(dt)
 		if (mine && c.x !== undefined)
 		{
 			const [qx, qy, qz, qw] = c.b.q, hx = 2 * (qx * qz + qw * qy), hz = 1 - 2 * (qx * qx + qy * qy), rx = mine.p[0] + mv[0] * dt * 3 - c.x, rz = mine.p[2] + mv[2] * dt * 3 - c.z, l = SPECS[c.type].box.l / 2 + SPECS[mine.type].box.l / 2 + 0.3;
-			if (Math.abs(rx * hx + rz * hz) < l && Math.abs(rx * hz - rz * hx) < 2.1 && Math.hypot(mv[0] - hx * c.v, mv[2] - hz * c.v) > 3.5) { c.b.setDynamic(true); c.b.setVelocity(hx * c.v, 0, hz * c.v); c.crash = 9; continue; }
+			if (Math.abs(rx * hx + rz * hz) < l && Math.abs(rx * hz - rz * hx) < 2.1 && Math.hypot(mv[0] - hx * c.v, mv[2] - hz * c.v) > 3.5) { c.b.setDynamic(true); c.b.setVelocity(hx * c.v, 0, hz * c.v); c.crash = 9; A.crash(Math.hypot(mv[0] - hx * c.v, mv[2] - hz * c.v), c.b.p); setTimeout(() => A.beep(c.type, c.b.p), 1300); continue; }
 		}
 		const [x, z] = at(c.s), [ax, az] = at(c.s + c.dir * 1.2), dx = ax - x, dz = az - z, l = Math.hypot(dx, dz), fx = dx / l, fz = dz / l, px = x - fz * 2.4, pz = z + fx * 2.4;
 		const blocked = (ox, oz, r) => { const a = (ox - px) * fx + (oz - pz) * fz, s = Math.abs((ox - px) * -fz + (oz - pz) * fx); return a > 0 && a < r && s < 2.3; };
 		let want = c.max; if (blocked(me[0], me[2], 15)) want = 0; for (const o of traffic) if (o !== c && o.dir === c.dir && blocked(o.x ?? 0, o.z ?? 0, 13)) want = 0; for (const o of vehicles) if (blocked(o.p[0], o.p[2], 13)) want = 0;
-		if (want === 0 && c.max > 0 && blocked(me[0], me[2], 9) && !c.horn) { c.horn = 3; if (Math.hypot(me[0] - px, me[2] - pz) < 30) A.sfx.hit(0.3); } c.horn = Math.max(0, (c.horn ?? 0) - dt);
+		if (want === 0 && c.max > 0 && blocked(me[0], me[2], 9) && !c.horn) { c.horn = 3; if (Math.hypot(me[0] - px, me[2] - pz) < 30) A.beep(c.type, [c.x ?? px, 8, c.z ?? pz]); } c.horn = Math.max(0, (c.horn ?? 0) - dt);
 		c.v += clamp(want - c.v, -14 * dt, 4 * dt); c.s += c.dir * c.v * dt / 4; c.x = px; c.z = pz; c.spin = (c.spin ?? 0) + c.v * dt / 0.38;
 		const y0 = heightAt(px - fx * 1.3, pz - fz * 1.3), y1 = heightAt(px + fx * 1.3, pz + fz * 1.3); qe.set(-Math.atan2(y1 - y0, 2.6), Math.atan2(fx, fz), 0); qq.setFromEuler(qe);
 		const pos = [px, (y0 + y1) / 2 - c.ground, pz], rot = [qq.x, qq.y, qq.z, qq.w]; if (c.fresh) { c.b.teleport(pos, rot); c.fresh = false; } else c.b.moveKinematic(pos, rot, dt);
@@ -411,11 +474,11 @@ function present(dt, t)
 {
 	for (const v of vehicles)
 	{
-		const near = Math.hypot(v.p[0] - camera.position.x, v.p[2] - camera.position.z) < 500; v.mesh.visible = near; if (!near) continue;
+		const far = Math.hypot(v.p[0] - camera.position.x, v.p[2] - camera.position.z); v.mesh.visible = far < 500; if (far >= 500) continue; v.mesh.detail?.(far);
 		v.apply(v.mesh, t); if (v !== state.car && !v.body.IsActive() && v.settled) continue; v.settled = v !== state.car && !v.body.IsActive(); if (v !== state.car) v.readWheels();
 		v.wheelState.forEach((w, i) => { const m = v.mesh.wheels[i]; m.position.y += (w.y - m.position.y) * Math.min(1, dt * 25); m.rotation.set(w.spin, w.steer, 0); if (i === 0 && v.mesh.fork) v.mesh.fork.rotation.y = w.steer; }); v.mesh.sync?.(); if (v.mesh.stand) v.mesh.stand.visible = v !== state.car;
 	}
-	for (const c of traffic) { const near = Math.hypot((c.x ?? 0) - camera.position.x, (c.z ?? 0) - camera.position.z) < 450; c.m.visible = near; if (near) { c.b.apply(c.m, t); c.m.wheels.forEach(w => w.rotation.x = c.spin); } }
+	for (const c of traffic) { const near = Math.hypot((c.x ?? 0) - camera.position.x, (c.z ?? 0) - camera.position.z) < 450; c.m.visible = near; if (near) { c.m.detail?.(Math.hypot(c.x - camera.position.x, c.z - camera.position.z)); c.b.apply(c.m, t); c.m.wheels.forEach(w => w.rotation.x = c.spin); } }
 	for (const p of props) p.b.apply(p.m, t);
 	const p = focusPos();
 	kiteMeshes.forEach((m, i) => { if (!m.visible) return; m.rotation.y += dt * 1.4; m.position.y = W.kites[i].y + Math.sin(performance.now() / 500 + i) * 0.15; if (state.playing && Math.hypot(m.position.x - p[0], m.position.y - p[1] - 0.8, m.position.z - p[2]) < 2.6) { m.visible = false; save.kites.push(i); earn(75); const n = save.kites.length, all = W.kites.length; if (n === all) { earn(3000); toast('Todas as pipas da ilha', `Bônus de ${cash(3000)}`, 5000); A.sfx.win(); } else { toast(`Pipa ${n} de ${all}`, cash(75), 2000); A.sfx.pick(); } buzz(30); } });
@@ -472,7 +535,7 @@ function drawBig()
 // ---- Menus ----------------------------------------------------------------------------------
 function pause(on)
 {
-	if (!state.playing || !$('shop').hidden) return; state.paused = on; show('pause', on); show('hud', !on); if (!on) { input.pressed.clear(); return; }
+	if (!state.playing || !$('shop').hidden || !$('cars').hidden) return; state.paused = on; show('pause', on); show('hud', !on); if (!on) { input.pressed.clear(); return; }
 	drawBig(); store(); const d = $('stats'); d.textContent = '';
 	const rows = [['Dinheiro', cash(save.money)], ['Pipas encontradas', `${save.kites.length} de ${W.kites.length}`], ['Lugares descobertos', `${save.seen.length} de ${W.landmarks.length}`], ['Entregas feitas', save.deliveries], ['Maior salto', save.jump ? `${save.jump.toFixed(1).replace('.', ',')} s` : 'Nenhum ainda'], ...W.races.map(r => [r.name, save.best[r.id] ? time(save.best[r.id]) : 'Não corrida'])];
 	for (const [k, v] of rows) { const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = k; b.textContent = v; d.append(a, b); }
@@ -486,13 +549,13 @@ function bindMenus()
 {
 	const goFull = async () => { try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); await screen.orientation?.lock?.('landscape'); } catch { /* the page may not be allowed to */ } };
 	$('play').onclick = () => { A.start(); A.setVolume(save.snd); if (matchMedia('(pointer:coarse)').matches && !window.IlhaApp) goFull(); state.playing = true; state.paused = false; document.body.classList.remove('menu'); show('title', false); show('hud', true); cam.idle = 0; toast('Bem-vindo à ilha', save.pos ? 'Seu progresso foi carregado.' : 'A moto vermelha logo à frente é sua. O jipe laranja está atrás de você. Siga os marcadores no mapa.', 5000); };
-	$('full').onclick = goFull; $('resume').onclick = () => pause(false); $('unstuck').onclick = () => { unstuck(); pause(false); };
+	$('full').onclick = goFull; $('closeCars').onclick = closeCars; $('reset').onclick = () => { unstuck(); closeCars(); }; $('resume').onclick = () => pause(false); $('unstuck').onclick = () => { unstuck(); pause(false); };
 	$('leave').onclick = () => { show('shop', false); show('hud', true); show('nitro', save.nitro > 0); show('nitroBar', save.nitro > 0); state.paused = false; input.pressed.clear(); };
 	const bind = (id, key, fn) => { const e = $(id), c = e.type === 'checkbox'; c ? e.checked = save[key] : e.value = save[key]; e.oninput = () => { save[key] = c ? e.checked : +e.value; fn(); store(); }; fn(); };
 	bind('gfx', 'gfx', applyGfx); bind('clock', 'clock', () => { if (!save.clock) S.setTime(S.SUNSET); }); bind('rain', 'rain', () => S.uniforms.uRain.value = +save.rain); bind('fps', 'fps', () => {}); bind('sens', 'sens', () => look.sens = save.sens); bind('snd', 'snd', () => A.setVolume(save.snd)); bind('radio', 'radio', () => A.setRadio(save.radio));
 	$('bigmap').onclick = e => { const r = e.target.getBoundingClientRect(), k = 2 * W.HALF / r.width; state.waypoint = [(e.clientX - r.left) * k - W.HALF, (e.clientY - r.top) * k - W.HALF]; drawBig(); A.sfx.tap(); };
 	addEventListener('resize', resize); document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(true); A.setVolume(false); } else A.setVolume(save.snd); });
-	window.ilhaBack = () => { if (!$('shop').hidden) $('leave').click(); else if (state.playing) pause(!state.paused); };	// Android back button
+	window.ilhaBack = () => { if (!$('shop').hidden) $('leave').click(); else if (!$('cars').hidden) closeCars(); else if (state.playing) pause(!state.paused); };	// Android back button
 }
 
 // ---- Main loop ------------------------------------------------------------------------------
@@ -506,12 +569,12 @@ function loop(now)
 	poll(dt);
 	const press = input.pressed;
 	if (press.delete('pause') || press.delete('map')) window.ilhaBack();
-	if (state.paused && state.playing) { press.clear(); input.lookX = input.lookY = 0; A.update({ car: false, rpm: 0, throttle: 0, speed: 0, altitude: 0, sea: 0, skid: 0 }); return; }
+	if (state.paused && state.playing) { press.clear(); input.lookX = input.lookY = 0; A.update(dt, { active: false, town: 0 }); return; }
 	if (state.playing)
 	{
 		if (press.delete('car')) { if (state.car) exit(); else { const v = nearestVehicle(4.2); if (v) enter(v); } }
 		if (press.delete('action')) { const n = state.near; if (n && (!n.car || state.car)) n.run(); else if (state.mission) { text('count', ''); endMission(false, 'Missão abandonada', ''); } }
-		if (press.delete('call')) callCar();
+		if (press.delete('call')) { openCars(); return; }
 		if (state.car) press.delete('jump');
 	}
 	acc = Math.min(acc + dt, STEP * 5);
@@ -532,8 +595,7 @@ function loop(now)
 		}
 	}
 	const p = focusPos(), v = state.car, sp = v ? Math.hypot(...v.velocity()) : 0, ground = heightAt(p[0], p[2]);
-	const q = v?.q, side = v ? Math.abs((v.velocity()[0] * (1 - 2 * (q[1] ** 2 + q[2] ** 2)) + v.velocity()[2] * 2 * (q[0] * q[2] - q[3] * q[1]))) : 0;
-	A.update({ car: !!v, rpm: v ? v.rpm() : 0, throttle: v ? input.gas : 0, speed: sp, altitude: Math.max(0, p[1] - 40), sea: clamp(1 - ground / 14, 0, 1) * 0.8, skid: v?.grounded() ? Math.max(clamp((side - 3) / 8, 0, 1), state.slip ?? 0) : 0 });
+	listen(dt, p, v, sp, ground); exhaust(dt, v);
 	S.update(dt, focus, camera); S.updateEnv(renderer); S.updateMirror(renderer, dt, focus, [...S.mirrorHidden(), v ? v.mesh : hero]); FX.update(dt, renderer.domElement.height, 1 - S.env.night * 0.75); Spray.update(dt, camera, renderer.domElement.height, GFX[save.gfx].spray); Rain.update(dt, camera, renderer.domElement.height, v ? v.velocity() : state.playing ? player.v : [0, 0, 0], +save.rain * GFX[save.gfx].rain); lightSpots(); Mirror.update(renderer, camera, focus);
 	if (GFX[save.gfx].msaa) Post.render(renderer, S.scene, camera); else renderer.render(S.scene, camera);
 	if (save.fps === 1 && ++slow > 90) { slow = 0; const d = clamp(dynamic * (avg > 21 ? 0.88 : avg < 14 ? 1.06 : 1), 0.55, 1); if (Math.abs(d - dynamic) > 0.02) { dynamic = d; resize(); } }
@@ -545,7 +607,7 @@ async function boot()
 	loadSave(); await stage('Carregando a física', '15%');
 	try
 	{
-		await P.init(); await stage('Levantando a ilha', '40%'); W.generate();
+		await Promise.all([P.init(), loadCars()]); await stage('Levantando a ilha', '40%'); W.generate();
 		await stage('Plantando a mata', '60%'); await Promise.all(['700', '800'].map(w => document.fonts?.load(`${w} 32px "Barlow Condensed"`))).catch(() => {});
 		renderer = new T.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' }); renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap; renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.82;
 		camera = new T.PerspectiveCamera(62, 1, 0.3, 2600);
@@ -553,13 +615,13 @@ async function boot()
 		hero = M.makePerson({ cap: 0xff5a3c, bag: true }); S.scene.add(hero); headlight = new T.SpotLight(0xfff1cf, 0, 70, 0.5, 0.6, 1.4); S.scene.add(headlight, headlight.target);
 		const s = save.pos && heightAt(save.pos[0], save.pos[2]) > 0.3 ? save.pos : [W.TOWN.x + 3, 0, 636]; player = new P.Character([s[0], groundAt(s[0], s[2]) + 0.4, s[2]]); cam.yaw = save.pos ? 0 : -1.35; hero.rotation.y = cam.yaw; focus.set(...player.p);
 		S.setTime(save.clock ? save.hour : S.SUNSET); initInput($('touch')); bindMenus(); text('money', cash(save.money));
-		await stage('Pronto', '100%'); S.updateEnv(renderer); S.updateMirror(renderer, 0, focus, [...S.mirrorHidden(), hero]); renderer.compile(S.scene, camera);
+		A.prepare([...new Set([save.last, 'moto', 'jipe', ...traffic.map(c => c.type), ...Object.keys(SPECS)])]); await stage('Pronto', '100%'); S.updateEnv(renderer); S.updateMirror(renderer, 0, focus, [...S.mirrorHidden(), hero]); renderer.compile(S.scene, camera);
 	}
 	catch (e) { console.error(e); text('load', `Não foi possível abrir o jogo: ${e.message ?? e}. Atualize o Chrome (ou o Android System WebView) e tente de novo.`); show('bar', false); return; }
 	document.body.classList.replace('loading', 'menu'); show('load', false); show('bar', false); show('play', true); show('full', !window.IlhaApp && !!document.documentElement.requestFullscreen); show('keys', matchMedia('(pointer:fine)').matches);
 	const hot = window.claude?.hot; hot?.snapshot?.(() => { store(); return { save }; });
 	setInterval(() => state.playing && !state.paused && store(), 10000); addEventListener('pagehide', store);
-	window.game = { state, save, vehicles, camera, get player() { return player; }, cam, input, enter, startRace, startDelivery, setTime: S.setTime, spots, renderer, races: W.races, simulate, updateMission, traffic, lamps, props, W, P, S, FX, Post, Mirror, Spray, Rain, groundAt, enterShop: openShop, fps: () => 1000 / avg };
+	window.game = { A, exit, callCar, openCars, state, save, vehicles, camera, get player() { return player; }, cam, input, enter, startRace, startDelivery, setTime: S.setTime, spots, renderer, races: W.races, simulate, updateMission, traffic, lamps, props, W, P, S, FX, Post, Mirror, Spray, Rain, groundAt, enterShop: openShop, fps: () => 1000 / avg };
 	last = performance.now(); requestAnimationFrame(loop);
 }
 const hotReady = window.claude?.hot?.ready;

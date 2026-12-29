@@ -163,7 +163,7 @@ export class Vehicle extends Tracked
 		system.AddConstraint(constraint);
 		system.AddStepListener(new J.VehicleConstraintStepListener(constraint));
 		this.controller = J.castObject(constraint.GetController(), J.WheeledVehicleController);
-		this.engine = this.controller.GetEngine();
+		this.engine = this.controller.GetEngine(); this.gearbox = this.controller.GetTransmission();
 		this.wheels = wheelSettings.map((_, i) => constraint.GetWheel(i));
 		this.wheelState = this.wheels.map(() => ({ steer: 0, spin: 0, y: 0, contact: false, p: [0, 0, 0], speed: 0 }));
 		this.spec = spec; this.steer = 0; this.wheelSettings = wheelSettings; this.surface = wheelSettings.map(() => -1);
@@ -232,6 +232,9 @@ export class Vehicle extends Tracked
 	}
 	grounded() { return this.wheelState.some(w => w.contact); }
 	rpm() { return this.engine.GetCurrentRPM(); }
+	// How high the engine revs, 0 idle to 1 at the limiter. The automatic gearbox changes up at about 0.82.
+	rev() { const [low, up] = this.spec.moto ? [1100, 7000] : [900, 4000], x = (this.rpm() - low) / (up - low); return x < 1 ? Math.max(0, x) * 0.82 : 0.82 + 0.18 * (1 - Math.exp((1 - x) * 1.5)); }
+	gear() { return this.gearbox.GetCurrentGear(); }
 }
 
 export class Character
@@ -284,6 +287,7 @@ export function castRay(x, y, z, dx, dy, dz)
 	return collector.HadHit() ? collector.mHit.mFraction : 1;
 }
 
+export const heading = ([x, y, z, w]) => Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y));
 export function optimize() { system.OptimizeBroadPhase(); }
 export function step(dt) { for (const b of bodyList) b.save(); jolt.Step(dt, 2); for (const b of bodyList) if (b.body.IsActive()) b.read(); }
 export const freeMemory = () => J.JoltInterface.prototype.sGetFreeMemory();

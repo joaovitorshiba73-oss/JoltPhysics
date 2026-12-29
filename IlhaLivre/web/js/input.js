@@ -1,6 +1,6 @@
 // Touch, keyboard, mouse and gamepad merged into one state object.
-export const input = { x: 0, y: 0, lookX: 0, lookY: 0, gas: 0, brake: 0, hand: 0, nitro: 0, jump: 0, run: 0, pressed: new Set() };
-const keys = new Set(), touch = { x: 0, y: 0, gas: 0, brake: 0, hand: 0, nitro: 0, jump: 0 };
+export const input = { x: 0, y: 0, lookX: 0, lookY: 0, gas: 0, brake: 0, hand: 0, nitro: 0, horn: 0, jump: 0, run: 0, pressed: new Set() };
+const keys = new Set(), touch = { x: 0, y: 0, gas: 0, brake: 0, hand: 0, nitro: 0, horn: 0, jump: 0 };
 const $ = id => document.getElementById(id);
 export const settings = { sens: 1 };
 let padPrev = [];
@@ -47,16 +47,16 @@ export function poll(dt)
 {
 	const k = (...c) => c.some(x => keys.has(x)) ? 1 : 0;
 	let x = touch.x + k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), y = touch.y + k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown');
-	let gas = touch.gas || k('KeyW', 'ArrowUp'), brake = touch.brake || k('KeyS', 'ArrowDown'), hand = touch.hand || k('Space'), nitro = touch.nitro || k('ShiftLeft'), run = k('ShiftLeft');
+	let gas = touch.gas || k('KeyW', 'ArrowUp'), brake = touch.brake || k('KeyS', 'ArrowDown'), hand = touch.hand || k('Space'), nitro = touch.nitro || k('ShiftLeft'), horn = touch.horn || k('KeyH'), run = k('ShiftLeft');
 	const g = [...(navigator.getGamepads?.() ?? [])].find(Boolean);
 	if (g)
 	{
 		const d = v => Math.abs(v) < 0.14 ? 0 : v, b = i => g.buttons[i]?.value ?? 0;
 		x += d(g.axes[0] ?? 0); y -= d(g.axes[1] ?? 0); input.lookX += d(g.axes[2] ?? 0) * dt * 3 * settings.sens; input.lookY += d(g.axes[3] ?? 0) * dt * 2 * settings.sens;
-		gas = Math.max(gas, b(7)); brake = Math.max(brake, b(6)); hand = Math.max(hand, b(1)); nitro = Math.max(nitro, b(5)); run = Math.max(run, b(5));
+		gas = Math.max(gas, b(7)); brake = Math.max(brake, b(6)); hand = Math.max(hand, b(1)); nitro = Math.max(nitro, b(5)); horn = Math.max(horn, b(10)); run = Math.max(run, b(5));
 		const M = { 0: 'jump', 2: 'action', 3: 'car', 8: 'map', 9: 'pause', 12: 'call' };
 		for (const i in M) { if (b(i) > 0.5 && !padPrev[i]) input.pressed.add(M[i]); padPrev[i] = b(i) > 0.5; }
 	}
 	const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
-	Object.assign(input, { x, y, gas, brake, hand, nitro, run });
+	Object.assign(input, { x, y, gas, brake, hand, nitro, horn, run });
 }

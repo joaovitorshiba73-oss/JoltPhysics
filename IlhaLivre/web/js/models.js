@@ -1,6 +1,7 @@
 // Procedural models. Everything is built from code, there are no asset files.
 import * as T from 'three';
-import { SPECS } from './specs.js';
+import { SPECS, groundOf } from './specs.js';
+import { makeRoadCar } from './cars.js';
 import { makeFormula } from './formula.js';
 import { SURFACES, surfaceOf, pbr, coat } from './materials.js';
 
@@ -68,100 +69,8 @@ export const bulbMat = new T.MeshStandardMaterial({ roughness: 0.3, color: 0xffc
 export const mesh = (g, m = propMat, cast = true, receive = false) => { const o = new T.Mesh(g, m); o.castShadow = cast; o.receiveShadow = receive; return o; };
 
 // ---- Vehicles -------------------------------------------------------------------------------
-// Side profiles as [z, y] outlines; "c" entries are quadratic curves: [cz, cy, z, y]
-const PROFILES = {
-	jipe: { ground: -0.85, w: 1.72, body: [[-1.84, -0.36], [-1.86, 0.34], [0.55, 0.38], [1.2, 0.36, 1.78, 0.28], [1.88, 0, 1.84, -0.36]], cab: [[-1.7, 0.32], [-1.66, 1.02], [0.12, 1.02], [0.56, 0.34]], roof: [-1.66, 0.12, 1.04], rack: true, spare: true },
-	besouro: { ground: -0.7, w: 1.52, body: [[-1.9, -0.3], [-2.0, 0.22, -1.2, 0.5], [-0.2, 0.42, 0.7, 0.36], [1.75, 0.34, 1.9, -0.3]], cab: [[-1.45, 0.3], [-0.95, 0.98, -0.2, 0.96], [0.45, 0.92, 0.85, 0.3]], roof: [-0.72, 0.18, 0.95] },
-	picape: { ground: -0.85, w: 1.86, body: [[-2.45, -0.36], [-2.47, 0.32], [0.9, 0.36], [1.7, 0.34, 2.38, 0.2], [2.48, -0.05, 2.44, -0.36]], cab: [[-0.72, 0.32], [-0.6, 0.98], [0.55, 0.98], [1.08, 0.34]], roof: [-0.6, 0.55, 1.0], bed: true },
-	raio: { ground: -0.6 },		// Has a mesh of its own, see formula.js
-};
-
-function extrude(points, width, bevel)
-{
-	const s = new T.Shape();
-	points.forEach((p, i) => i === 0 ? s.moveTo(p[0], p[1]) : p.length === 4 ? s.quadraticCurveTo(p[0], p[1], p[2], p[3]) : s.lineTo(p[0], p[1]));
-	const g = new T.ExtrudeGeometry(s, { depth: width - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * 0.6, bevelSegments: 2, curveSegments: 7 });
-	g.translate(0, 0, -(width - 2 * bevel) / 2);
-	g.rotateY(-Math.PI / 2);		// Shape x becomes +z
-	return smoothNormals(g);
-}
-
-// Rounds the shading across shallow angles and keeps the hard edges, so that reflections flow over the bodywork
-function smoothNormals(g, limit = 0.8)
-{
-	const p = g.attributes.position, n = g.attributes.normal, at = new Map(), out = new Float32Array(n.array.length), flat = [], a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3();
-	for (let i = 0; i < p.count; i += 3) { a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1).sub(a); c.fromBufferAttribute(p, i + 2).sub(a); const f = b.clone().cross(c); flat.push({ area: f.length(), n: f.normalize() }); }
-	const key = i => `${Math.round(p.getX(i) * 1e4)},${Math.round(p.getY(i) * 1e4)},${Math.round(p.getZ(i) * 1e4)}`;
-	for (let i = 0; i < p.count; ++i) { const k = key(i); if (!at.has(k)) at.set(k, []); at.get(k).push(flat[Math.floor(i / 3)]); }
-	for (let i = 0; i < p.count; ++i) { const own = flat[Math.floor(i / 3)].n; a.set(0, 0, 0); for (const f of at.get(key(i))) if (f.n.dot(own) > limit) a.addScaledVector(f.n, f.area); (a.lengthSq() > 0 ? a.normalize() : a.copy(own)).toArray(out, i * 3); }
-	g.setAttribute('normal', new T.BufferAttribute(out, 3)); return g;
-}
-
-const wheelGeos = {};
-function wheelGeometry(r)
-{
-	if (wheelGeos[r]) return wheelGeos[r];
-	const b = new Builder(), h = Math.PI / 2;
-	b.as('rubber').cyl(r - 0.012, r - 0.012, 0.25, 0, 0, 0, 0x1d1d1e, 24, 0, h);
-	for (const x of [-0.085, 0, 0.085]) b.cyl(r, r, 0.062, x, 0, 0, 0x232324, 24, 0, h);	// Tread ribs
-	b.as('steel').cyl(r * 0.62, r * 0.62, 0.275, 0, 0, 0, 0x6a6e72, 20, 0, h).as('chrome').cyl(r * 0.2, r * 0.2, 0.3, 0, 0, 0, 0xe8eaec, 12, 0, h).as('alloy');
-	for (let i = 0; i < 5; ++i) { const a = i / 5 * Math.PI * 2; b.box(0.29, r * 0.55, 0.07, 0, Math.cos(a) * r * 0.33, Math.sin(a) * r * 0.33, 0xc9ced2, 0, a); }
-	return wheelGeos[r] = b.build();
-}
-
-const carGeos = {}, CHROME = 0xeef0f2, SEAT = 0.37;
-function carGeometry(type)
-{
-	if (carGeos[type]) return carGeos[type];
-	const f = PROFILES[type], s = SPECS[type], paint = new Builder(), det = new Builder().as('plastic'), glass = new Builder(), head = new Builder(), tail = new Builder();
-	const W = f.w, zs = f.body.map(p => p[p.length - 2]), front = Math.max(...zs), back = Math.min(...zs);
-	paint.add(extrude(f.body, W, 0.1));
-	glass.add(extrude(f.cab, W - 0.2, 0.08));
-	const [r0, r1, ry] = f.roof;
-	paint.box(W - 0.26, 0.07, r1 - r0 + 0.12, 0, ry + 0.03, (r0 + r1) / 2);
-	for (const x of [-1, 1])
-	{
-		paint.box(0.05, ry - 0.3, 0.1, x * (W / 2 - 0.09), (ry + 0.34) / 2, (r0 + r1) / 2 - 0.05);
-		for (const z of s.axle) det.cyl(s.radius + 0.07, s.radius + 0.07, 0.34, x * (W / 2 - 0.155), f.ground + s.radius + 0.02, z, 0x101214, 18, 0, Math.PI / 2);
-		head.cyl(0.13, 0.13, 0.08, x * (W / 2 - 0.28), 0.04, front + 0.02, 0xffffff, 12, Math.PI / 2);
-		tail.box(0.26, 0.13, 0.06, x * (W / 2 - 0.25), 0.1, back - 0.04);
-		det.box(0.16, 0.12, 0.08, x * (W / 2 + 0.06), 0.42, f.cab[f.cab.length - 1].at(-2) - 0.25, 0x202427);
-		det.as('chrome').box(0.04, 0.04, 0.2, x * (W / 2 + 0.005), 0.18, -0.35, CHROME).add(new T.TorusGeometry(0.135, 0.018, 6, 18), CHROME, at(x * (W / 2 - 0.28), 0.04, front + 0.06)).as('plastic');
-		if (x > 0) det.as('chrome').cyl(0.05, 0.05, 0.5, x * (W / 2 - 0.42), -0.4, back + 0.08, CHROME, 14, Math.PI / 2).as('rubber').cyl(0.038, 0.038, 0.02, x * (W / 2 - 0.42), -0.4, back - 0.165, 0x070707, 12, Math.PI / 2).as('plastic');	// Exhaust
-		for (const [z0, y0, z1, y1] of [[f.cab[0][0] + 0.04, 0.32, r0, ry], [r1, ry, f.cab.at(-1).at(-2) - 0.04, 0.32]]) paint.box(0.05, 0.06, Math.hypot(z1 - z0, y1 - y0), x * (W / 2 - 0.12), (y0 + y1) / 2, (z0 + z1) / 2, 0xffffff, 0, -Math.atan2(y1 - y0, z1 - z0));	// Window frames
-	}
-	const classic = type === 'besouro' || type === 'picape'; det.as(classic ? 'chrome' : 'plastic'); for (const z of [front + 0.02, back - 0.02]) det.box(W - 0.1, 0.16, 0.14, 0, -0.28, z, classic ? CHROME : 0x2a2e31);
-	// Leather seats, dashboard and steering wheel
-	const sz = r1 - 0.42, top = ry - 0.12; det.as('plastic').box(W - 0.34, 0.14, 0.26, 0, 0.38, sz + 0.82, 0x1c1e20);
-	for (const x of [-SEAT, SEAT]) { det.as('leather').box(0.5, 0.14, 0.5, x, 0.33, sz, 0x6b3a22); const h = Math.max(0.1, top - 0.38); det.box(0.48, h, 0.12, x, 0.36 + h / 2, sz - 0.28, 0x6b3a22, 0, -0.12).box(0.26, 0.12, 0.09, x, top + 0.02, sz - 0.32, 0x5a2f1b); }
-	if (r0 < sz - 0.95) det.box(W - 0.4, Math.max(0.1, top - 0.42), 0.14, 0, 0.36 + (top - 0.42) / 2, sz - 1.05, 0x6b3a22);
-	det.as('chrome').add(new T.TorusGeometry(0.17, 0.017, 7, 24), CHROME, at(SEAT, ry - 0.46, sz + 0.5, 0.45)).box(0.32, 0.022, 0.02, SEAT, ry - 0.46, sz + 0.5, CHROME, 0, 0.45).as('plastic').rod(new T.Vector3(SEAT, ry - 0.46, sz + 0.5), new T.Vector3(SEAT, ry - 0.6, sz + 0.8), 0.022, 0x1c1e20);
-	det.box(0.5, 0.13, 0.03, 0, -0.14, front + 0.06, 0xe8ecee).box(0.5, 0.13, 0.03, 0, -0.06, back - 0.07, 0xe8ecee);
-	if (type !== 'besouro') det.box(W * 0.45, 0.14, 0.05, 0, 0.03, front + 0.03, 0x15181a);
-	if (f.rack)
-	{
-		for (const z of [-1.4, -0.75, -0.1]) det.box(W - 0.3, 0.05, 0.05, 0, 1.2, z, 0x25292c);
-		for (const x of [-0.65, 0.65]) det.box(0.05, 0.05, 1.6, x, 1.2, -0.75, 0x25292c);
-		det.as('leather').box(0.8, 0.2, 0.6, 0, 1.32, -0.9, 0x8a5a36).as('plastic');
-		det.box(1.3, 0.09, 0.1, 0, 0.12, 1.98, 0x25292c);
-	}
-	if (f.spare) det.as('rubber').cyl(0.38, 0.38, 0.2, 0, 0.3, -2.0, 0x1d1d1e, 22, Math.PI / 2).as('alloy').cyl(0.2, 0.2, 0.22, 0, 0.3, -2.0, 0xb9bec2, 12, Math.PI / 2).as('plastic');
-	if (f.bed) { det.box(W - 0.34, 0.06, 1.5, 0, 0.4, -1.6, 0x1c2022); for (const x of [-1, 1]) paint.box(0.1, 0.16, 1.7, x * (W / 2 - 0.08), 0.44, -1.6); paint.box(W - 0.1, 0.16, 0.1, 0, 0.44, -2.44); det.as('wood').box(0.6, 0.45, 0.6, -0.4, 0.62, -1.9, 0xb98046).box(0.5, 0.35, 0.5, 0.45, 0.57, -1.5, 0xcf9a5b); }
-	return carGeos[type] = { paint: paint.build(), det: det.build(), glass: glass.build(), head: head.build(), tail: tail.build(), ground: f.ground };
-}
-
-// Someone at the wheel, now that the windows can be seen through
-function driverGeometry(type, { skin = 0x9a6440, shirt = 0xffd23f, hair = 0x24160f, cap = null } = {})
-{
-	const [, r1, ry] = PROFILES[type].roof, z = r1 - 0.5, y = ry - 1.04, v = (a, b, c) => new T.Vector3(SEAT + a, y + b, c), b = new Builder().as('cloth');
-	b.add(new T.CapsuleGeometry(0.17, 0.2, 4, 12), shirt, at(SEAT, y + 0.47, z).scale(new T.Vector3(1.12, 1, 0.78)));
-	for (const s of [-1, 1]) b.as('cloth').rod(v(s * 0.22, 0.6, z), v(s * 0.25, 0.42, z + 0.22), 0.052, shirt).as('skin').rod(v(s * 0.25, 0.42, z + 0.22), v(s * 0.16, 0.55, z + 0.52), 0.04, skin);
-	b.cyl(0.055, 0.06, 0.1, SEAT, y + 0.7, z, skin).ball(0.11, SEAT, y + 0.8, z + 0.01, skin, 0.92, 1.1, 1).as('hair').ball(0.117, SEAT, y + 0.825, z - 0.015, hair, 0.96, 1, 0.98);
-	if (cap !== null) b.as('cloth').ball(0.121, SEAT, y + 0.845, z, cap, 1, 0.75, 1.04).box(0.17, 0.018, 0.13, SEAT, y + 0.855, z + 0.14, cap);
-	return b.build();
-}
-
-export const carGround = type => type === 'moto' ? MOTO.ground : PROFILES[type].ground;
+const CHROME = 0xeef0f2;
+export const carGround = type => type === 'moto' ? MOTO.ground : type === 'raio' ? -0.6 : groundOf(SPECS[type]);
 
 // ---- Motorcycle -----------------------------------------------------------------------------
 const MOTO = { ground: -0.69, caster: SPECS.moto.caster, head: [0.357, 0.4], fork: 0.78 };
@@ -223,23 +132,10 @@ function makeMoto(color, driver)
 	o.fork = fork; o.paint = paint; return o;
 }
 
+const MATS = { parts: propMat, glass: glassMat, head: headMat, tail: tailMat };
 export function makeCar(type, color, driver)
 {
-	if (type === 'moto') return makeMoto(color, driver);
-	if (type === 'raio') return makeFormula(color, driver, { headMat, tailMat });
-	const g = carGeometry(type), s = SPECS[type], o = new T.Group(), paint = coat(color);
-	o.add(mesh(g.paint, paint), mesh(g.det), mesh(g.glass, glassMat), mesh(g.head, headMat, false), mesh(g.tail, tailMat, false));
-	o.children[2].renderOrder = 2; o.driver = mesh(driverGeometry(type, driver)); o.add(o.driver);
-	o.wheels = [0, 1, 2, 3].map(i =>
-	{
-		const w = mesh(wheelGeometry(s.radius));
-		w.rotation.order = 'YXZ';
-		w.position.set((i % 2 ? -1 : 1) * s.track / 2, g.ground + s.radius, s.axle[i >> 1]);
-		o.add(w);
-		return w;
-	});
-	o.paint = paint;
-	return o;
+	return type === 'moto' ? makeMoto(color, driver) : type === 'raio' ? makeFormula(color, driver, { headMat, tailMat }) : makeRoadCar(type, color, driver, MATS);
 }
 
 // ---- People ---------------------------------------------------------------------------------

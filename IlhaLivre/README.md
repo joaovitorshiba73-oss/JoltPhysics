@@ -13,6 +13,10 @@ It uses the published [JoltPhysics.js](https://github.com/jrouwe/JoltPhysics.js)
 - `web/js/formula.js`: the open wheel racing car, a single mesh lofted from cross sections, with one material number per part and bones for the wheels.
 - `web/js/rain.js`: 9000 streaks of rain in a box that travels with the camera. Rings on puddles are in `scene.js`, beads on paint in `materials.js`.
 - `web/js/spray.js`: drops and mist from the tyres, animated entirely in the vertex shader. `effects.js`: smoke, dust and skid marks.
+- `tools/cars.js`: generator of the eleven road cars. Bodies are lofted from cross sections, then windows, lamps, grilles, wheel arches and door gaps are cut out of the same surface. `tools/bake_cars.js` reduces them to three levels of detail with meshoptimizer and writes `web/vendor/cars.js`.
+- `web/js/cars.js`: unpacks those cars and puts them on wheels. `kit.js`: joins parts into one geometry with a material per part.
+- `web/js/engines.js`: every sound, synthesised. Engines come from firing order, exhaust pipe lengths, silencer, turbo and gears; there are no recordings. `engines_worker.js` builds them in the background.
+- `web/js/audio.js`: the mixer. Engine loops blended by speed and throttle, tyres per surface, crashes, weather, places, traffic with Doppler, radio.
 - `web/js/main.js`: game loop, missions, garage, maps and menus.
 - `android/`: full screen WebView host that serves `web/` from the APK, so the game works offline.
 
