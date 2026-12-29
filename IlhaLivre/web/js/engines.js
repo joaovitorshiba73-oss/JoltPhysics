@@ -106,6 +106,7 @@ export const shotOf = (name, v) => { reseed(name.length * 131 + v * 7919 + name.
 // Loops for contact with the ground, weather and places
 const grains = (n, rate, low, high, amp = 1) => { const a = new Float32Array(n); for (let k = 0; k < rate * n / RATE; ++k) { const s = Math.floor(rnd() * n), f = low * (high / low) ** rnd(), d = f * (0.25 + rnd() * 0.3), g = amp * rnd() ** 2; for (let j = 0; j < 7 * RATE / d; ++j) { const t = j / RATE; a[(s + j) % n] += g * Math.exp(-t * d) * Math.sin(6.283 * f * t); } } return a; };
 const add = (...l) => l[0].map((_, i) => l.reduce((s, a) => s + a[i], 0)), scale = (a, k) => a.map(v => v * k);
+const smoothstep = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const swell = (a, turns, depth) => a.map((v, i) => v * (1 - depth + depth * (0.5 - 0.5 * Math.cos(i / a.length * 6.283 * turns))));
 const LOOPS = {
 	asphalt: n => add(scale(lowpass(highpass(noise(n), 90), 420), 2.2), scale(lowpass(highpass(noise(n), 500), 1100), 0.6)),
@@ -117,14 +118,15 @@ const LOOPS = {
 	slide: n => add(scale(lowpass(highpass(noise(n), 160), 1500), 1.5), grains(n, 900, 500, 3500, 0.9)),
 	scrape: n => { const a = add(lowpass(highpass(noise(n), 900), 5200), scale(grains(n, 260, 700, 4200), 0.9)), l = lowpass(noise(n), 14); return a.map((v, i) => v * (0.5 + 9 * Math.abs(l[i]))); },
 	wind: n => add(scale(lowpass(highpass(noise(n), 140), 620), 1.5), scale(lowpass(highpass(noise(n), 700), 2200), 0.5)),
-	sea: n => { const a = swell(lowpass(highpass(noise(n), 60), 900), 1, 0.75), b = swell(lowpass(highpass(noise(n), 1200), 5000), 1, 0.95), c = swell(lowpass(noise(n), 300), 2, 0.5); return add(a, scale(b, 0.5), c); },
+	// Separate waves: a low roll, the break, foam that runs out, then near silence. A steady hiss would pass for rain.
+	sea: n => { const low = lowpass(noise(n), 260), mid = lowpass(highpass(noise(n), 200), 900), foam = lowpass(highpass(noise(n), 900), 2600), a = new Float32Array(n); for (let i = 0; i < n; ++i) { const t = i / n * 2 % 1, k = i / n < 0.5 ? 1 : 0.7, rise = smoothstep(0, 0.3, t), fall = 1 - smoothstep(0.34, 0.8, t); a[i] = k * (low[i] * (0.25 + 2 * rise * fall) + mid[i] * 1.3 * rise ** 2 * fall + foam[i] * 0.8 * smoothstep(0.2, 0.36, t) * (1 - smoothstep(0.36, 0.92, t)) ** 2); } return a; },
 	rain: n => add(lowpass(highpass(noise(n), 1400), 8000), scale(grains(n, 380, 1200, 6500), 0.7)),
 	roof: n => add(grains(n, 95, 260, 1300, 1.4), scale(lowpass(highpass(noise(n), 300), 1800), 0.3)),
 	crickets: n => { const a = new Float32Array(n), w = 6.283 / RATE; for (const [f, r, o, g] of [[4300, 3, 0, 1], [4720, 2, 0.3, 0.7], [3900, 4, 0.6, 0.5]]) for (let i = 0; i < n; ++i) { const t = (i / n * r + o) % 1, on = t < 0.3 ? Math.max(0, Math.sin(t / 0.3 * Math.PI * 9)) : 0; a[i] += g * on * Math.sin(w * f * i); } return a; },
-	town: n => add(scale(lowpass(noise(n), 170), 3), swell(lowpass(highpass(noise(n), 250), 700), 1, 0.6)),
+	town: n => add(scale(lowpass(noise(n), 110), 3), scale(swell(lowpass(highpass(noise(n), 120), 260), 2, 0.7), 0.8)),
 	turbine: n => swell(lowpass(highpass(noise(n), 90), 520), 3, 0.9),
 	nitro: n => add(lowpass(highpass(noise(n), 1500), 9000), scale(lowpass(noise(n), 240), 1.6)),
 	brake: n => { const a = new Float32Array(n), w = 6.283 / RATE, l = lowpass(noise(n), 25); [2350, 2410, 4730].forEach((f, k) => { const q = Math.round(f * n / RATE) * RATE / n; for (let i = 0; i < n; ++i) a[i] += (k > 1 ? 0.3 : 0.6) * Math.sin(w * q * i + 9 * l[i]); }); return a; },
 };
 export const LOOP_NAMES = Object.keys(LOOPS);
-export const loopOf = name => { reseed(name.length * 313 + name.charCodeAt(1)); const n = RATE * (name === 'sea' ? 9 : name === 'town' || name === 'wind' ? 5 : name === 'crickets' || name === 'turbine' ? 4 : 2); return level(LOOPS[name](n), 0.2); };
+export const loopOf = name => { reseed(name.length * 313 + name.charCodeAt(1)); const n = RATE * (name === 'sea' ? 14 : name === 'town' || name === 'wind' ? 5 : name === 'crickets' || name === 'turbine' ? 4 : 2); return level(LOOPS[name](n), 0.2); };

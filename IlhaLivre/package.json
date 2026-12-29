@@ -1,6 +1,6 @@
 {
 	"name": "ilha-livre",
-	"version": "2.6.0",
+	"version": "2.6.1",
 	"private": true,
 	"type": "module",
 	"description": "Open world game for Android phones built on Jolt Physics",

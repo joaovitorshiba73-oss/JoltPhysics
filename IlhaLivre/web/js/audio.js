@@ -150,12 +150,12 @@ export function update(dt, s)
 	}
 	function backfire(k) { play('pop', k * 0.8); events.push(k); }
 	// Tyres
-	const G = c?.ground ?? [0, 0, 0, 0], roll = smooth(0.4, 24, v), r = 0.72 + v * 0.013; loop('asphalt', G[0] * roll * 0.42, r); loop('wet', (G[0] + G[1] * 0.5) * (0.35 + 0.65 * wet) * smooth(2, 26, v) * 0.36, 0.8 + v * 0.008); loop('stones', G[1] * smooth(0.4, 14, v) * 0.6, 0.6 + v * 0.03); loop('dirt', (G[2] * 0.55 + G[3] * 0.75) * smooth(0.4, 15, v), 0.7 + v * 0.018); loop('sand', (G[2] * 0.3 + G[3] * 0.45) * smooth(0.4, 17, v), 0.8 + v * 0.01);
+	const G = c?.ground ?? [0, 0, 0, 0], roll = smooth(0.4, 24, v), r = 0.72 + v * 0.013; loop('asphalt', G[0] * roll * 0.42, r); loop('wet', (G[0] + G[1] * 0.5) * (0.1 + 0.9 * wet) * smooth(2, 26, v) * 0.36, 0.8 + v * 0.008); loop('stones', G[1] * smooth(0.4, 14, v) * 0.6, 0.6 + v * 0.03); loop('dirt', (G[2] * 0.55 + G[3] * 0.75) * smooth(0.4, 15, v), 0.7 + v * 0.018); loop('sand', (G[2] * 0.3 + G[3] * 0.45) * smooth(0.4, 17, v), 0.8 + v * 0.01);
 	const [hard, loose] = c?.slip ?? [0, 0]; loop('squeal', hard * (0.42 - 0.2 * wet), 0.82 + 0.2 * hard + v * 0.004, 0.05); loop('slide', loose * 0.6 + hard * wet * 0.18, 0.8 + loose * 0.3, 0.05); loop('scrape', c ? c.scrape * 0.55 : 0, 0.8 + v * 0.015, 0.03); loop('nitro', c?.nitro ? 0.4 : 0, 1, 0.05);
 	loop('brake', c && c.brake > 0.3 && /jipe|besouro|perua|picape/.test(c.type) ? smooth(0.5, 2, v) * smooth(8, 4, v) * 0.1 : 0, 0.9 + v * 0.02, 0.05);
 	if (c && c.hand !== was.hand) play(c.hand ? 'ratchet' : 'latch', c.hand ? 0.22 : 0.18); was.hand = c?.hand;
 	// Places and weather
-	const air = Math.max(v, s.fall); loop('wind', Math.min(0.75, 0.05 + air * air * 0.00032 + s.altitude * 0.0016), 0.75 + air * 0.012, 0.3); loop('sea', s.sea * 0.6, 1, 0.5); loop('rain', wet * (c && c.type !== 'moto' && c.type !== 'raio' ? 0.16 : 0.26), 1, 0.4); loop('roof', c && c.type !== 'moto' && c.type !== 'raio' ? wet * 0.17 : 0, 1, 0.3); loop('crickets', s.night * (1 - s.town * 0.8) * (1 - 0.6 * wet) * (1 - roll) * 0.13, 1, 0.8); loop('town', s.town * 0.2, 1, 0.8); loop('turbine', s.turbine * 0.5, 1, 0.5);
+	const air = Math.max(v, s.fall); loop('wind', Math.min(0.75, 0.05 + air * air * 0.00032 + s.altitude * 0.0016), 0.75 + air * 0.012, 0.3); loop('sea', s.sea * 0.6, 1, 0.5); loop('rain', wet * (c && c.type !== 'moto' && c.type !== 'raio' ? 0.16 : 0.26), 1, 0.4); loop('roof', c && c.type !== 'moto' && c.type !== 'raio' ? wet * 0.17 : 0, 1, 0.3); loop('crickets', s.night * (1 - s.town * 0.8) * (1 - 0.6 * wet) * (1 - roll) * 0.13, 1, 0.8); loop('town', s.town * 0.13, 1, 0.8); loop('turbine', s.turbine * 0.5, 1, 0.5);
 	if ((birdIn -= dt) < 0) { birdIn = 1.5 + Math.random() * 6 * (1 + 2 * wet); if (s.night < 0.5 && s.trees) { const a = Math.random() * 6.28; play('bird', 0.13 * (1 - 0.5 * wet), { p: [ear.x + Math.cos(a) * 14, ear.y + 5, ear.z + Math.sin(a) * 14], bus: ambient, rate: 0.85 + Math.random() * 0.3 }); } }
 	if ((gullIn -= dt) < 0) { gullIn = 7 + Math.random() * 16; if (s.sea > 0.3 && s.night < 0.6) play('gull', 0.16, { p: [ear.x + 30 * Math.random() - 15, ear.y + 14, ear.z + 22], bus: ambient }); }
 	if ((thunderIn -= dt) < 0) { thunderIn = 35 + Math.random() * 60; if (wet > 0.5) play('thunder', 0.4 + 0.3 * Math.random(), { bus: ambient, rate: 0.75 + Math.random() * 0.4 }); }
@@ -166,7 +166,7 @@ export function update(dt, s)
 	{
 		let x = others.find(q => q.id === o.id); if (!x) { x = new Voice(o.type, true); x.id = o.id; x.g = 0; others.push(x); const b = ready.get('loop,wet'); if (b) { const q = ctx.createBufferSource(), g = gain(0, x.pan); q.buffer = b; q.loop = true; q.connect(g); q.start(0, Math.random()); x.hiss = { s: q, g }; } }
 		const dx = o.x - ear.x, dz = o.z - ear.z, l = Math.max(1, h.d), away = ((o.vx - ear.vx) * dx + (o.vz - ear.vz) * dz) / l, gearAt = o.v / 4.2, rev = clamp(0.12 + (o.v < 0.3 ? -0.12 : 0.24 + 0.32 * (gearAt % 1)), 0, 1), e = x.e; x.g += (rev - x.g) * (1 - Math.exp(-dt * 4));
-		x.update(e.electric ? 300 + o.v * 230 : e.idle + (e.red - e.idle) * x.g, 0.5, h.gain * 0.62, h.pan, clamp(340 / (340 + away), 0.8, 1.25), 11000 / (1 + h.d / 35)); if (x.hiss) set(x.hiss.g.gain, smooth(1, 14, o.v) * (0.15 + 0.3 * wet), 0.1);
+		x.update(e.electric ? 300 + o.v * 230 : e.idle + (e.red - e.idle) * x.g, 0.5, h.gain * 0.62, h.pan, clamp(340 / (340 + away), 0.8, 1.25), 11000 / (1 + h.d / 35)); if (x.hiss) set(x.hiss.g.gain, smooth(1, 14, o.v) * (0.03 + 0.42 * wet), 0.1);
 	}
 }
 const seq = (notes, gap, type, vol) => { if (ctx) notes.forEach((n, i) => pluck(NOTE(n), ctx.currentTime + i * gap, 0.35, vol, type)); };

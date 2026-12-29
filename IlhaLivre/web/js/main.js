@@ -358,6 +358,14 @@ function rattle(v, dt)
 	const rx = 1 - 2 * (y * y + z * z), rz = 2 * (x * z - w * y), reach = spec.box.w / 2 + 0.22; let touch = v.upY() < 0.45 && s + Math.abs(v.velocity()[1]) > 1 ? 1 : 0;
 	if (!spec.moto && s > 2.5 && !touch) for (const k of [reach, -reach]) if (P.castRay(v.p[0], v.p[1], v.p[2], rx * k, 0, rz * k) < 1) touch = 1; state.scrape = touch ? clamp(s / 12, 0.25, 1) : Math.max(0, (state.scrape ?? 0) - dt * 6);
 }
+// 1 at the water, 0 from about 110 m inland
+let shoreNow = 0, shoreAt = null;
+function shore(p)
+{
+	if (shoreAt && Math.hypot(p[0] - shoreAt[0], p[2] - shoreAt[1]) < 4) return shoreNow; shoreAt = [p[0], p[2]]; let d = 110;
+	for (let a = 0; a < 12; ++a) { const x = Math.cos(a * Math.PI / 6), z = Math.sin(a * Math.PI / 6); for (let r = 0; r < d; r += 6) if (heightAt(p[0] + x * r, p[2] + z * r) < 0) { d = r; break; } }
+	return shoreNow = (1 - d / 110) ** 1.5;
+}
 let stride = 0, wasUp = true, wasSwim = false;
 function listen(dt, p, v, speed, ground)
 {
@@ -370,7 +378,7 @@ function listen(dt, p, v, speed, ground)
 		if (player.ground && !wasUp && !player.swimming) { A.play(step, 0.4); A.play('bump', 0.16); } if (!player.ground && wasUp && player.v[1] > 3) A.play(step, 0.2, { rate: 1.2 }); wasUp = player.ground; if (player.swimming && !wasSwim) A.play('splash', 0.6); wasSwim = player.swimming;
 	}
 	A.update(dt, {
-		active: state.playing, ear: { x: camera.position.x, y: camera.position.y, z: camera.position.z, rx: e[0], rz: e[2], vx: vel[0], vz: vel[2] }, rain: +save.rain, night: S.env.night, town: inTown, trees: ground > 2, sea: clamp(1 - ground / 14, 0, 1) * clamp(1 - (p[1] - ground) / 60, 0, 1), altitude: Math.max(0, p[1] - 40), fall: v ? 0 : Math.abs(player.v[1]) > 9 ? Math.abs(player.v[1]) : 0,
+		active: state.playing, ear: { x: camera.position.x, y: camera.position.y, z: camera.position.z, rx: e[0], rz: e[2], vx: vel[0], vz: vel[2] }, rain: +save.rain, night: S.env.night, town: inTown, trees: ground > 2, sea: shore(p) * clamp(1 - (p[1] - ground) / 60, 0, 1), altitude: Math.max(0, p[1] - 40), fall: v ? 0 : Math.abs(player.v[1]) > 9 ? Math.abs(player.v[1]) : 0,
 		turbine: Math.max(...W.TURBINES.map(([x, z]) => clamp(1 - Math.hypot(x - p[0], z - p[2]) / 90, 0, 1) ** 2)),
 		car: v ? { type: v.type, rev: v.rev(), gear: v.gear(), gas: input.gas || (input.brake && v.forwardSpeed() < 0.5 ? input.brake * 0.5 : 0), brake: v.forwardSpeed() > 0.5 ? input.brake : 0, hand: !!input.hand, nitro: !!state.boost, speed, free: state.waiting || !v.grounded(), ground: share.map(k => k / n), slip: v.grounded() ? [state.slip ?? 0, state.slide ?? 0] : [0, 0], scrape: state.scrape ?? 0 } : null,
 		traffic: traffic.filter(c => c.x !== undefined && !(c.crash > 0)).map(c => { const [x, y, z, w] = c.b.q; return { id: c.id, type: c.type, x: c.x, y: c.b.p[1], z: c.z, vx: 2 * (x * z + w * y) * c.v, vz: (1 - 2 * (x * x + y * y)) * c.v, v: c.v }; }),
