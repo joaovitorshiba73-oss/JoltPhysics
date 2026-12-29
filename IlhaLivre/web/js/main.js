@@ -221,6 +221,7 @@ function outfit(v) { const on = Studio.fitOf(save, v.type); v.mesh.fit?.(on); if
 const shop = {
 	save, repaired: false, renderer: () => renderer, sound: name => { if (name === 'fit') { A.play('ratchet', 0.5); buzz(25); } else A.sfx.tap(); },
 	changed(v, id) { vehicles.filter(k => k.type === v.type).forEach(k => { k.mesh.paint.color.set(colorOf(k.type)); outfit(k); }); if (id === 'motor') v.setTuning(torque()); if (id === 'nitro') state.nitro = 1; earn(0); store(); },
+	driving: () => state.car, garage: () => openCars(), bring: type => callCar(type),
 	done(v) { S.setTime(S.env.hour); outfit(v); show('hud', true); show('nitro', save.nitro > 0); show('nitroBar', save.nitro > 0); state.paused = false; input.pressed.clear(); },
 };
 function openShop() { if (!state.car) return; state.paused = true; state.shopCar = state.car; shop.repaired = (state.car.health ?? 1) < 0.99; state.car.health = 1; show('hud', false); Studio.enter(renderer, state.car); if (shop.repaired) A.play('ratchet', 0.5); }
@@ -247,7 +248,7 @@ function placeCar(v, x, z) { const [rx, rz, a] = nearestRoad(x, z); v.teleport([
 function openCars()
 {
 	if (state.mission?.type === 'race') { unstuck(); return; } state.paused = true; show('cars', true); show('hud', false); show('reset', !!state.car); show('tune', !!state.car); const box = $('fleet'); box.textContent = '';
-	for (const type of new Set([save.last, ...Object.keys(SPECS)])) { const b = document.createElement('button'), i = document.createElement('i'), a = document.createElement('b'), s = document.createElement('span'); i.style.background = hex(colorOf(type)); a.textContent = SPECS[type].name; s.textContent = SPECS[type].about; b.append(i, a, s); b.onclick = () => { closeCars(); callCar(type); }; b.classList.toggle('on', state.car?.type === type); box.append(b); }
+	for (const type of new Set([save.last, ...Object.keys(SPECS)])) { const b = document.createElement('button'), i = document.createElement('i'), a = document.createElement('b'), s = document.createElement('span'); i.style.background = hex(colorOf(type)); a.textContent = SPECS[type].name; s.textContent = SPECS[type].about; b.append(i, a, s); b.onclick = () => { show('cars', false); const all = Object.keys(SPECS).map(t => vehicles.find(o => o.type === t)).filter(Boolean); Studio.openSheet(renderer, all, vehicles.find(o => o.type === type), 'garage'); }; b.classList.toggle('on', state.car?.type === type); box.append(b); }
 }
 function closeCars() { show('cars', false); show('hud', true); state.paused = false; input.pressed.clear(); }
 function callCar(type)

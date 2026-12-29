@@ -26,14 +26,22 @@ const GROUPS = [
 	{ id: 'low', title: 'Altura', items: [['De fábrica', 0], ['Baixo', 150], ['Colado no chão', 300], ['Alto', 200]] }, { id: 'lamp', title: 'Faróis', items: LAMPS.map(l => [l[0], l[1] ? 120 : 0, l[1] || 0xfff6d8]) }, { id: 'art', title: 'Adesivos', items: [['Sem adesivo', 0], ['Faixas', 150], ['Zebra 7', 300], ['Duas cores', 200], ['Camuflado', 300], ['Pontilhado', 300], ['Xadrez', 200]] }, { id: 'ink', title: 'Cor do adesivo', items: COLORS.map(c => [c[0], 40, c[1]]) },
 	{ id: 'paint', title: 'Pintura', items: COLORS.map(c => [c[0], 100, c[1]]) }, { id: 'motor', title: 'Motor', items: [['De fábrica', 0], ['Nível 1', 500], ['Nível 2', 1200], ['Nível 3', 2500]] }, { id: 'nitro', title: 'Nitro', items: [['Sem nitro', 0], ['Nível 1', 600], ['Nível 2', 1500]] },
 ];
-const NEVER = { cascalho: ['wing'], picape: ['wing'], jipe: ['wing', 'rear'], perua: ['wing'] };		// Cars that carry something there already
+const NEVER = { minuano: ['wing'], cascalho: ['wing'], picape: ['wing'], jipe: ['wing', 'rear'], perua: ['wing'] };		// Cars that carry something there already
+// Shown on the data sheet: year, engine and what is special
+const SHEET = {
+	jipe: ['1994', '4 cil. diesel', ['Tração nas quatro rodas', 'Snorkel para água funda', 'Bagageiro com faróis de trilha']], besouro: ['1968', 'Boxer 4', ['Refrigerado a ar', 'Motor atrás, porta-malas na frente', 'O mais leve dos clássicos']], picape: ['2008', '4 cil. turbodiesel', ['Caçamba carregada', 'Torque para subir a serra', 'Santantônio cromado']],
+	raio: ['2024', 'V10', ['Gira a 14.500 rotações', 'Asas que grudam no chão', 'Só um lugar, só asfalto']], vento: ['2016', 'V12', ['Motor central', 'Feito para a pista do aeródromo', 'Difusor traseiro de corrida']], trovao: ['1970', 'V8', ['Ronco grave de verdade', 'Faixas pretas de fábrica', 'Traseira solta na saída de curva']],
+	farol: ['2011', '4 cilindros', ['Silencioso e econômico', 'O mais comum nas ruas de Porto Sol', 'Bom para começar a preparar']], pulga: ['2005', '3 cilindros', ['Cabe em todo canto', 'Tração na frente', 'O mais barato de manter']], serrano: ['2019', 'V6', ['Espaço para a família', 'Enfrenta chuva e terra', 'Barras no teto']],
+	cascalho: ['2002', '4 cil. turbo', ['Estala no escapamento', 'Quatro faróis de milha', 'Gaiola de proteção']], perua: ['1972', 'Boxer 4', ['Refrigerada a ar', 'Prancha no teto', 'Pintura em duas cores']], faisca: ['2025', 'Elétrico', ['Arranca sem barulho', 'Teto de vidro', 'Sem escapamento']],
+	marimbondo: ['1995', 'Boxer 6 turbo', ['Motor atrás do eixo', 'Já vem com o kit Largo', 'Número 7 na porta']], minuano: ['2009', 'V12', ['Chassi de carbono', 'O mais rápido da ilha', 'Escape quádruplo no centro', 'Nome do vento frio do sul']], moto: ['2014', '2 cilindros', ['A mais ágil da ilha', 'Passa entre os carros', 'Cuidado na areia']],
+};
 export const SHOWN = { marimbondo: { color: 0xf4f4f4, on: { fender: 2, front: 2, side: 2, rear: 2, wing: 3, wheel: 1, rim: 0, low: 2, lamp: 0x35ff5a, art: 2, ink: 0x15171a } } };		// Cars that come tuned
 
 export const fitOf = (save, type) => save.parts[type]?.on ?? SHOWN[type]?.on ?? {};
 // What the parts do on the road: wings press the car down, wide tyres hold better, a low car leans less
 export function specOf(type, on) { const s = SPECS[type]; return { ...s, down: s.down + [0, 0.15, 0.3, 0.7][on.wing ?? 0] + [0, 0.1, 0.3][on.front ?? 0] + [0, 0.05, 0.2][on.rear ?? 0], grip: s.grip * (1 + [0, 0.01, 0.035, 0.025][on.fender ?? 0] + (on.wheel ? 0.01 : 0)) }; }
 
-export let open = false; let o, scene, camera, env, cubeRT, was, v, group, pick, turn = 0, tilt = 0.12, dist = 6, wantTurn, idle = 0, hidden = false, aim = 0, buildAt = 0;
+export let open = false; let o, scene, camera, env, cubeRT, before, v, group, pick, turn = 0, tilt = 0.12, dist = 6, wantTurn, idle = 0, hidden = false, aim = 0, buildAt = 0, sheet = false, hangar, board, sheetEnv, sheetCube, list = [], from = null;
 
 function floorTextures()
 {
@@ -64,6 +72,45 @@ function build(renderer)
 	cubeRT = new T.WebGLCubeRenderTarget(256, { type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter }); new T.CubeCamera(0.1, 100, cubeRT).update(renderer, box);
 }
 
+// The bright hangar of the data sheets. The writing hangs behind the car.
+function buildHangar(renderer)
+{
+	hangar = new T.Scene(); hangar.background = new T.Color(0xc9cbcc); hangar.fog = new T.Fog(0xd4d6d7, 14, 60); const add = (g, m, x = 0, y = 0, z = 0) => { const o = new T.Mesh(g, m); o.position.set(x, y, z); hangar.add(o); return o; }, steel = new T.MeshStandardMaterial({ color: 0x6f7376, roughness: 0.6, metalness: 0.4 });
+	const tex = floorTextures(); tex.map.repeat.set(7, 7); tex.roughnessMap.repeat.set(7, 7); tex.bumpMap.repeat.set(7, 7); const floor = add(new T.PlaneGeometry(70, 70).rotateX(-Math.PI / 2), new T.MeshStandardMaterial({ ...tex, color: 0xffffff, roughness: 0.75, bumpScale: 0.8 })); floor.receiveShadow = true;
+	const c = document.createElement('canvas'); c.width = 64; c.height = 8; const g = c.getContext('2d'), f = g.createLinearGradient(0, 0, 64, 0); for (const [t, k] of [[0, 214], [0.42, 226], [0.5, 172], [0.58, 238], [1, 214]]) f.addColorStop(t, `rgb(${k},${k + 1},${k + 2})`); g.fillStyle = f; g.fillRect(0, 0, 64, 8); const rib = new T.CanvasTexture(c); rib.wrapS = rib.wrapT = T.RepeatWrapping; rib.repeat.set(90, 1); rib.colorSpace = T.SRGBColorSpace; rib.anisotropy = 8;
+	const panel = new T.MeshStandardMaterial({ map: rib, roughness: 0.75, color: 0x85888a }), roof = new T.MeshStandardMaterial({ map: rib, roughness: 0.8, color: 0xb9bcbe, side: T.DoubleSide }), light = new T.MeshBasicMaterial({ color: new T.Color(2.2, 2.25, 2.3) });
+	add(new T.PlaneGeometry(50, 9).rotateY(-Math.PI / 2), panel, 11, 4.5); for (const s of [-1, 1]) add(new T.PlaneGeometry(40, 9).rotateY(s > 0 ? Math.PI : 0), panel, -5, 4.5, s * 23);
+	const top = add(new T.PlaneGeometry(50, 24).rotateX(Math.PI / 2).rotateY(Math.PI / 2), roof, 1, 7.6); top.rotation.z = 0.12; for (let i = -5; i <= 5; ++i) { const z = i * 4.2, bar = (x0, y0, x1, y1, w) => { const l = Math.hypot(x1 - x0, y1 - y0), m = add(new T.BoxGeometry(l, w, w * 0.6), steel, (x0 + x1) / 2, (y0 + y1) / 2, z); m.rotation.z = Math.atan2(y1 - y0, x1 - x0); }; bar(11, 8.4, -9, 6, 0.22); bar(11, 7.3, -9, 5.2, 0.14); for (let k = 0; k < 9; ++k) bar(11 - k * 2.2, 7.3 - k * 0.23, 11 - (k + 0.5) * 2.2, 8.3 - (k + 0.5) * 0.265, 0.09); bar(10.9, 0, 10.9, 8, 0.26); }
+	for (const z of [-15, -5, 5, 15]) add(new T.BoxGeometry(5, 0.05, 1), light, 3, 7.1, z); add(new T.BoxGeometry(0.05, 2.1, 1), new T.MeshStandardMaterial({ color: 0x3c4a55, roughness: 0.5 }), 10.96, 1.05, -8.3);
+	hangar.add(new T.HemisphereLight(0xffffff, 0xb8babc, 1.1)); const key = new T.DirectionalLight(0xffffff, 1.7); key.position.set(-3, 9, 1.5); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); Object.assign(key.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 2, far: 14 }); key.shadow.normalBias = 0.02; key.shadow.radius = 6; key.shadow.intensity = 0.85; hangar.add(key);
+	const paper = document.createElement('canvas'); paper.width = 2048; paper.height = 820; const t = new T.CanvasTexture(paper); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; board = add(new T.PlaneGeometry(7.2, 7.2 * 820 / 2048).rotateY(-Math.PI / 2), new T.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, fog: false, toneMapped: false }), 1.55, 1.52, 0); board.renderOrder = 1; board.userData.paper = paper;
+	const box = new T.Scene(); box.background = new T.Color(0x8b8d8f); for (const [w, h, x, y, z, k] of [[14, 3, 0, 8, 0, 4], [14, 1, -8, 5, 0, 2.6], [14, 1.4, 9, 4.5, 0, 2.2]]) { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color(k, k, k), side: T.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0.5, 0); box.add(m); } for (const z of [-7, -3.5, 0, 3.5, 7]) { const m = new T.Mesh(new T.BoxGeometry(18, 0.3, 0.3), new T.MeshBasicMaterial({ color: 0x2b2d2f })); m.position.set(0, 5.6, z); box.add(m); } const ground = new T.Mesh(new T.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: 0x77797b })); ground.position.y = -0.6; box.add(ground);
+	const pm = new T.PMREMGenerator(renderer); sheetEnv = pm.fromScene(box, 0, 0.1, 100).texture; pm.dispose(); hangar.environment = sheetEnv; hangar.environmentIntensity = 0.7; sheetCube = new T.WebGLCubeRenderTarget(256, { type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter }); new T.CubeCamera(0.1, 100, sheetCube).update(renderer, box);
+}
+const drive = s => s.moto ? 'Traseira' : s.rear >= 0.6 ? 'Traseira' : s.rear <= 0.35 ? 'Dianteira' : 'Integral', kmh = s => Math.round(s.top * 3.6 / 5) * 5;
+function write()
+{
+	const c = board.userData.paper, g = c.getContext('2d'), s = SPECS[v.type], [year, engine, facts] = SHEET[v.type], font = (w, n) => { g.font = `${w} ${n}px "Barlow Condensed","Roboto Condensed",sans-serif`; }; g.clearRect(0, 0, c.width, c.height); g.fillStyle = '#fff'; g.shadowColor = '#000c'; g.shadowBlur = 18; g.textBaseline = 'alphabetic';
+	font(800, 168); g.fillText(s.name.toUpperCase(), 60, 172, 1900); g.fillRect(60, 214, 1180, 5); let x = 60; for (const [k, val] of [['ANO', year], ['VELOCIDADE', `${kmh(s)} km/h`], ['MOTOR', engine], ['TRAÇÃO', drive(s)], ['PESO', `${s.mass.toLocaleString('pt-BR')} kg`]]) { font(700, 40); const a = g.measureText(k).width; g.fillText(k, x, 266); font(700, 66); g.fillText(val, x, 338); x += Math.max(a, g.measureText(val).width) + 44; }
+	x = Math.max(1290, x + 10); font(700, 48); facts.forEach((t, i) => { g.beginPath(); g.arc(x, 256 + i * 60 - 15, 7, 0, 7); g.fill(); g.fillText(t, x + 24, 256 + i * 60, 2020 - x); }); board.material.map.needsUpdate = true;
+}
+function bars()
+{
+	const s = specOf(v.type, fitOf(o.save, v.type)), pull = [1, 1.18, 1.38, 1.62][o.save.motor], n = x => Math.round(Math.min(1, Math.max(0.08, x)) * 100), b = $('bars'); b.textContent = '';
+	for (const [name, k] of [['Velocidade', s.top / 68], ['Aceleração', s.torque * pull / s.mass / 1.35], ['Frenagem', (s.grip - 0.6) / 0.8], ['Curvas', (s.grip - 0.75 + s.down * 0.09) / 0.85]]) { const r = document.createElement('div'), i = document.createElement('i'), t = document.createElement('span'); i.innerHTML = `<b style="width:${n(k)}%"></b>`; i.setAttribute('role', 'img'); i.ariaLabel = `${n(k)} de 100`; t.textContent = name; r.append(i, t); b.append(r); }
+}
+// The data sheet of one car out of a list. from: where the back button leads
+export function openSheet(renderer, cars, car, origin)
+{
+	if (!hangar) { build(renderer); buildHangar(renderer); } list = cars; from = origin; sheet = true; if (!open) keep(renderer); show(car);
+}
+function show(car)
+{
+	if (v?.held) give(); take(car); const s = $('studio'); s.hidden = false; s.classList.remove('bare'); hidden = false; s.classList.add('sheet-on'); hangar.add(v.mesh); light(sheetCube); write(); bars(); $('model').textContent = SPECS[v.type].name; $('crumb').textContent = `Ficha do carro, ${list.indexOf(v) + 1} de ${list.length}`; $('wall').textContent = cash(o.save.money);
+	const mine = o.driving() === v; $('bring').hidden = mine || from === 'shop'; $('tuneThis').hidden = !mine || from === 'shop'; $('prev').hidden = $('next').hidden = list.length < 2; $('repaired').hidden = true; dress(); turn = -Math.PI / 2 - 0.5; tilt = 0.06; dist = 6.4; wantTurn = [-Math.PI / 2, 0.035, 6.1]; idle = 0; aim = -0.2;
+}
+function step(k) { o.sound('tick'); show(list[(list.indexOf(v) + k + list.length) % list.length]); }
+
 // deps: save, renderer, buy(price), changed(type), tune(v), sound, done
 export function init(deps) { o = deps; bind(); }
 const onOf = () => ((o.save.parts[v.type] ??= { on: { ...(SHOWN[v.type]?.on ?? {}) }, own: [] }).on), own = () => (onOf(), o.save.parts[v.type].own);
@@ -91,7 +138,7 @@ function draw(keep = false)
 	const list = GROUPS.filter(allowed); if (!group) for (const g of list) { const c = g.items[current(g.id)]; card(g.id, g.title, c ? c[0] : 'Misturado', '', () => { group = g; pick = Math.max(0, current(g.id)); look(g.id); o.sound('tick'); draw(); }); }
 	else group.items.forEach(([name, price, color], i) => { const now = current(group.id) === i, mine = owned(group.id, i); card(group.id, name, now ? 'Equipado' : mine ? 'Seu' : cash(price), `${i === pick ? 'on' : ''} ${now ? 'now' : ''}`, () => { pick = i; dress(group.id, i); o.sound('tick'); draw(true); }, color); });
 	const b = $('fitIt'); if (group) { const [, price] = group.items[pick], now = current(group.id) === pick, mine = owned(group.id, pick), step = (group.id === 'motor' || group.id === 'nitro') && !mine && pick > o.save[group.id] + 1; b.hidden = now || (mine && (group.id === 'motor' || group.id === 'nitro')); b.disabled = !mine && (o.save.money < price || step); b.textContent = mine ? 'Equipar' : step ? 'Compre o nível anterior' : o.save.money < price ? `Faltam ${cash(price - o.save.money)}` : `Comprar por ${cash(price)}`; } else b.hidden = true;
-	$('back').textContent = group ? 'Voltar' : 'Voltar para a rua'; strip.scrollLeft = keep ? at : 0; const sel = strip.querySelector('.on'); if (sel) { const l = sel.offsetLeft, w = strip.clientWidth; if (l < strip.scrollLeft || l + sel.offsetWidth > strip.scrollLeft + w) strip.scrollLeft = l - w / 2 + sel.offsetWidth / 2; } progress();
+	$('data').hidden = !!group; $('back').textContent = group ? 'Voltar' : 'Voltar para a rua'; strip.scrollLeft = keep ? at : 0; const sel = strip.querySelector('.on'); if (sel) { const l = sel.offsetLeft, w = strip.clientWidth; if (l < strip.scrollLeft || l + sel.offsetWidth > strip.scrollLeft + w) strip.scrollLeft = l - w / 2 + sel.offsetWidth / 2; } progress();
 }
 function progress() { const s = $('cards'), n = s.children.length, k = s.scrollWidth > s.clientWidth + 2 ? s.clientWidth / s.scrollWidth : 1, i = group ? pick + 1 : Math.min(n, 1 + Math.round(s.scrollLeft / Math.max(1, s.scrollWidth) * n)); const bar = $('progress').firstElementChild; bar.style.width = `${k * 100}%`; bar.style.marginLeft = `${s.scrollLeft / Math.max(1, s.scrollWidth) * 100}%`; $('of').textContent = `${i} de ${n}`; }
 function fit()
@@ -101,28 +148,40 @@ function fit()
 	if (id === 'kit') for (const k in KITS[i].set) if (KITS[i].set[k] && price && !own().includes(k + KITS[i].set[k])) own().push(k + KITS[i].set[k]);
 	o.save.parts[v.type].on = on; dress(); o.changed(v, id, before - o.save.money); o.sound('fit'); draw(true);
 }
-function back() { if (group) { dress(); const id = group.id; group = null; o.sound('tick'); draw(); const i = GROUPS.filter(allowed).findIndex(g => g.id === id), c = $('cards').children[i]; if (c) $('cards').scrollLeft = c.offsetLeft - 40; look('kit'); progress(); } else close(); }
+function back() { if (sheet) { if (from === 'shop') { enter(o.renderer(), v); o.sound('tick'); } else { close(); o.garage(); } return; } if (group) { dress(); const id = group.id; group = null; o.sound('tick'); draw(); const i = GROUPS.filter(allowed).findIndex(g => g.id === id), c = $('cards').children[i]; if (c) $('cards').scrollLeft = c.offsetLeft - 40; look('kit'); progress(); } else close(); }
 export const goBack = back;
 
+// The state of the outside world that has to come back
+function keep(renderer) { open = true; before = { A: mirror.uEnvA.value, B: mirror.uEnvB.value, rain: mirror.uRain.value, auto: renderer.shadowMap.autoUpdate, exposure: renderer.toneMappingExposure }; mirror.uRain.value = 0; renderer.shadowMap.autoUpdate = true; renderer.toneMappingExposure = 1; }
+function light(cube) { mirror.uEnvA.value = mirror.uEnvB.value = cube.texture; headMat.emissiveIntensity = 0.5; tailMat.emissiveIntensity = 0.35; }
+// Takes a car out of the world for a while
+function take(car)
+{
+	v = car; const m = v.mesh; v.held = { parent: m.parent, p: m.position.clone(), q: m.quaternion.clone(), driver: m.driver.visible, stand: m.stand?.visible };
+	m.driver.visible = false; m.position.set(0, -carGround(v.type), 0); m.quaternion.identity(); m.visible = true; m.wheels.forEach((w, i) => { w.rotation.set(0.3 * i, i < m.wheels.length / 2 && m.wheels.length > 2 ? 0.32 : 0, 0); w.position.y = carGround(v.type) + SPECS[v.type].radius + (m.drop ?? 0); }); m.sync?.(); if (m.stand) m.stand.visible = true;
+}
+function give() { const m = v.mesh, h = v.held; dress(); h.parent.add(m); m.position.copy(h.p); m.quaternion.copy(h.q); m.driver.visible = h.driver; if (m.stand) m.stand.visible = h.stand; v.held = null; }
 export function enter(renderer, car)
 {
-	if (!scene) build(renderer); v = car; open = true; group = null; hidden = false; $('studio').classList.remove('bare'); const m = v.mesh; was = { parent: m.parent, p: m.position.clone(), q: m.quaternion.clone(), driver: m.driver.visible, A: mirror.uEnvA.value, B: mirror.uEnvB.value, rain: mirror.uRain.value, auto: renderer.shadowMap.autoUpdate, exposure: renderer.toneMappingExposure };
-	m.driver.visible = false; scene.add(m); m.position.set(0, -carGround(v.type), 0); m.quaternion.identity(); m.visible = true; m.wheels.forEach((w, i) => { w.rotation.set(0.3 * i, i < m.wheels.length / 2 && m.wheels.length > 2 ? 0.32 : 0, 0); w.position.y = carGround(v.type) + SPECS[v.type].radius + (m.drop ?? 0); }); m.sync?.(); if (m.stand) m.stand.visible = true;
-	mirror.uEnvA.value = mirror.uEnvB.value = cubeRT.texture; mirror.uRain.value = 0; renderer.shadowMap.autoUpdate = true; renderer.toneMappingExposure = 1; headMat.emissiveIntensity = 0.5; tailMat.emissiveIntensity = 0.35; onOf(); dress(); turn = 0.62; tilt = 0.13; dist = 7.4; look('kit'); $('studio').hidden = false; $('repaired').hidden = !o.repaired; draw(); clearTimeout(buildAt); if (o.repaired) buildAt = setTimeout(() => { $('repaired').hidden = true; }, 4000);
+	if (!scene) build(renderer); if (!open) keep(renderer); if (v?.held) give(); sheet = false; group = null; hidden = false; $('studio').classList.remove('bare', 'sheet-on'); take(car); scene.add(v.mesh); light(cubeRT); onOf(); dress(); turn = 0.62; tilt = 0.13; dist = 7.4; look('kit'); $('studio').hidden = false; $('repaired').hidden = !o.repaired; draw(); clearTimeout(buildAt); if (o.repaired) buildAt = setTimeout(() => { $('repaired').hidden = true; }, 4000);
 }
 function close()
 {
-	const m = v.mesh, r = o.renderer(); open = false; $('studio').hidden = true; was.parent.add(m); m.position.copy(was.p); m.quaternion.copy(was.q); m.driver.visible = was.driver; mirror.uEnvA.value = was.A; mirror.uEnvB.value = was.B; mirror.uRain.value = was.rain; r.shadowMap.autoUpdate = was.auto; r.toneMappingExposure = was.exposure; o.done(v);
+	const r = o.renderer(); give(); open = sheet = false; $('studio').hidden = true; mirror.uEnvA.value = before.A; mirror.uEnvB.value = before.B; mirror.uRain.value = before.rain; r.shadowMap.autoUpdate = before.auto; r.toneMappingExposure = before.exposure; o.done(v);
 }
 export function frame(dt, renderer)
 {
-	idle += dt; if (wantTurn) { const k = 1 - Math.exp(-dt * 5); turn += (wantTurn[0] - turn) * k; tilt += (wantTurn[1] - tilt) * k; dist += (wantTurn[2] - dist) * k; } else if (idle > 7) turn += dt * 0.12;
-	lampMats.forEach(m => m.emissiveIntensity = 0.75); v.mesh.detail?.(3); v.mesh.sync?.(); const el = renderer.domElement, w = el.clientWidth || innerWidth, h = el.clientHeight || innerHeight; camera.aspect = w / h; const short = camera.aspect < 1.6 ? 1.6 / camera.aspect : 1, small = v.type === 'moto' ? 0.62 : SPECS[v.type].box.l > 4.7 ? 1.12 : 1, d = dist * short * small * (hidden ? 1.1 : 1.42); aim += ((hidden ? 0 : 0.36) - aim) * (1 - Math.exp(-dt * 6));
-	camera.position.set(Math.sin(turn) * Math.cos(tilt) * d, 0.55 + Math.sin(tilt) * d, Math.cos(turn) * Math.cos(tilt) * d); camera.lookAt(0, 0.55, 0); camera.setViewOffset(w, h, 0, h * aim * 0.34, w, h); camera.updateProjectionMatrix(); renderer.setRenderTarget(null); renderer.render(scene, camera);
+	idle += dt; if (wantTurn) { const k = 1 - Math.exp(-dt * 5); turn += (wantTurn[0] - turn) * k; tilt += (wantTurn[1] - tilt) * k; dist += (wantTurn[2] - dist) * k; } else if (idle > 7 && !sheet) turn += dt * 0.12; if (sheet) { turn = Math.min(-0.75, Math.max(-2.4, turn)); tilt = Math.min(0.5, tilt); }
+	lampMats.forEach(m => m.emissiveIntensity = 0.75); v.mesh.detail?.(3); v.mesh.sync?.(); const el = renderer.domElement, w = el.clientWidth || innerWidth, h = el.clientHeight || innerHeight; camera.aspect = w / h; const short = camera.aspect < 1.6 ? 1.6 / camera.aspect : 1, small = v.type === 'moto' ? 0.62 : SPECS[v.type].box.l > 4.7 ? 1.12 : 1, d = dist * short * small * (sheet ? 1.16 * (v.type === 'perua' || v.type === 'jipe' ? 1.16 : 1) : hidden ? 1.1 : 1.42); aim += ((hidden ? 0 : sheet ? -0.2 : 0.36) - aim) * (1 - Math.exp(-dt * 6));
+	const eye = sheet ? 0.95 : 0.55; if (sheet)
+	{
+		const half = Math.tan(Math.PI / 12) * (d + 1.55), s = Math.min((d + 1.55) / 7.75, half * camera.aspect * 2 / 7.6); board.scale.setScalar(s); board.position.set(1.55, eye + half * 1.136 - 0.03 * half - 1.36 * s, -half * camera.aspect * 1.1 + 3.62 * s);
+	}
+	camera.position.set(Math.sin(turn) * Math.cos(tilt) * d, eye + Math.sin(tilt) * d, Math.cos(turn) * Math.cos(tilt) * d); camera.lookAt(0, eye, 0); camera.setViewOffset(w, h, sheet ? -w * 0.05 : 0, h * aim * 0.34, w, h); camera.updateProjectionMatrix(); renderer.setRenderTarget(null); renderer.render(sheet ? hangar : scene, camera);
 }
 function bind()
 {
-	const pad = $('studio'), points = new Map(); $('cards').addEventListener('scroll', progress, { passive: true }); $('fitIt').onclick = fit; $('back').onclick = back; $('hide').onclick = () => { hidden = true; pad.classList.add('bare'); };
+	const pad = $('studio'), points = new Map(); $('cards').addEventListener('scroll', progress, { passive: true }); $('fitIt').onclick = fit; $('prev').onclick = () => step(-1); $('next').onclick = () => step(1); $('bring').onclick = () => { const t = v.type; close(); o.bring(t); }; $('tuneThis').onclick = () => { o.sound('tick'); enter(o.renderer(), v); }; $('data').onclick = () => { o.sound('tick'); openSheet(o.renderer(), [v], v, 'shop'); }; $('back').onclick = back; $('hide').onclick = () => { hidden = true; pad.classList.add('bare'); };
 	pad.addEventListener('pointerdown', e => { if (e.target !== pad) return; points.set(e.pointerId, [e.clientX, e.clientY, e.clientX]); try { pad.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ } });
 	pad.addEventListener('pointermove', e => { const p = points.get(e.pointerId); if (!p) return; const gap = () => { const [a, b] = [...points.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); }, two = points.size === 2, g0 = two ? gap() : 0, dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY; if (Math.abs(dx) + Math.abs(dy) > 0) { wantTurn = null; idle = 0; } if (two) dist = Math.min(8.5, Math.max(3.4, dist * g0 / Math.max(20, gap()))); else { turn -= dx * 0.008; tilt = Math.min(1.2, Math.max(0.02, tilt + dy * 0.005)); } });
 	const up = e => { const p = points.get(e.pointerId); points.delete(e.pointerId); if (p && hidden && Math.abs(p[2] - e.clientX) < 6 && e.type === 'pointerup') { hidden = false; pad.classList.remove('bare'); } }; pad.addEventListener('pointerup', up); pad.addEventListener('pointercancel', up); pad.addEventListener('wheel', e => { dist = Math.min(8.5, Math.max(3.4, dist * (1 + e.deltaY * 0.001))); wantTurn = null; idle = 0; }, { passive: true });

@@ -16,6 +16,7 @@ export const ENGINES = {
 	serrano: { fire: [0, 120, 240, 360, 480, 600], bank: [0, 1, 0, 1, 0, 1], pipe: [2.3, 2.5], mute: 1100, idle: 680, red: 6300, rough: 0.06, ticks: 0.12, intake: 0.6, echo: 0.6, drive: 1.6, vol: 0.85, horn: [311, 392] },
 	cascalho: { fire: [0, 180, 360, 540], pipe: [1.25], mute: 3600, idle: 1300, red: 7800, rough: 0.2, ticks: 0.3, intake: 0.8, turbo: [16, 0.2], gear: [5.3, 0.05], echo: 0.76, drive: 2.7, vol: 1.05, pops: 1, horn: [494, 622] },
 	perua: { fire: [0, 180, 360, 540], bank: [0, 1, 1, 0], pipe: [1.0, 1.7], mute: 1000, idle: 780, red: 4500, rough: 0.24, ticks: 0.6, intake: 0.3, fan: [9.7, 0.09], gear: [3.9, 0.035], echo: 0.68, drive: 1.4, vol: 0.85, horn: [370] },
+	minuano: { fire: [0, 60, 120, 180, 240, 300, 360, 420, 480, 540, 600, 660], bank: [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1], pipe: [0.62, 0.71], mute: 6400, idle: 1050, red: 8300, rough: 0.1, ticks: 0.22, intake: 1.1, gear: [4.7, 0.06], echo: 0.8, drive: 2.6, vol: 1.05, pops: 0.8, horn: [494, 659] },
 	marimbondo: { fire: [0, 120, 240, 360, 480, 600], bank: [0, 0, 0, 1, 1, 1], pipe: [0.95, 1.08], mute: 3900, idle: 900, red: 8000, rough: 0.13, ticks: 0.6, intake: 0.85, fan: [10.3, 0.08], turbo: [18, 0.09], echo: 0.77, drive: 2.3, vol: 1, pops: 0.6, horn: [466, 587] },
 	faisca: { electric: true, idle: 300, red: 12000, vol: 0.55, horn: [523, 659] },
 	moto: { fire: [0, 180], pipe: [0.95], mute: 3200, idle: 1300, red: 10500, rough: 0.12, ticks: 0.4, intake: 0.6, echo: 0.72, drive: 2, vol: 0.85, pops: 0.25, horn: [587] },
