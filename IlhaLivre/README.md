@@ -17,6 +17,7 @@ It uses the published [JoltPhysics.js](https://github.com/jrouwe/JoltPhysics.js)
 - `web/js/cars.js`: unpacks those cars and puts them on wheels. `kit.js`: joins parts into one geometry with a material per part.
 - `web/js/engines.js`: every sound, synthesised. Engines come from firing order, exhaust pipe lengths, silencer, turbo and gears; there are no recordings. `engines_worker.js` builds them in the background.
 - `web/js/audio.js`: the mixer. Engine loops blended by speed and throttle, tyres per surface, crashes, weather, places, traffic with Doppler, radio.
+- `web/js/hud.js`: the instruments: rev counter with gear and warning lights, tilted map, ring meters, street names and speed limits.
 - `web/js/main.js`: game loop, missions, garage, maps and menus.
 - `android/`: full screen WebView host that serves `web/` from the APK, so the game works offline.
 

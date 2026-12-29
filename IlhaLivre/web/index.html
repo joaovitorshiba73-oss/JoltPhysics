@@ -14,15 +14,18 @@
 
 <div id="hud" hidden>
 	<div class="tl">
-		<button id="mini" data-press="map" aria-label="Abrir mapa"><canvas id="minimap" width="264" height="264"></canvas></button>
-		<div class="info"><strong id="money">R$ 0</strong><span id="place"></span><span id="clock"></span></div>
+		<button id="mini" data-press="map" aria-label="Abrir mapa"><span><canvas id="minimap"></canvas></span><canvas id="marks"></canvas></button>
+		<div id="limit" role="img" aria-label="Limite de velocidade" hidden>60</div>
+		<div id="rings" hidden><div id="health" class="ring"><svg viewBox="0 0 60 60"><path class="back" d="M14.4 51.4A26 26 0 1 1 45.6 51.4"/><path class="fill" d="M14.4 51.4A26 26 0 1 1 45.6 51.4" stroke-dasharray="132 200"/></svg><b>100</b><span>CARRO</span></div><div id="nitroBar" class="ring" hidden><svg viewBox="0 0 60 60"><path class="back" d="M14.4 51.4A26 26 0 1 1 45.6 51.4"/><path class="fill" d="M14.4 51.4A26 26 0 1 1 45.6 51.4" stroke-dasharray="132 200"/></svg><b>100</b><span>NITRO</span></div></div>
+		<div class="where"><b id="face">N</b><p><span id="street"></span> <i id="cross"></i><br><span id="zone"></span></p><time id="clock"></time></div>
 	</div>
 	<div id="goal" hidden><b id="goalText"></b><span id="goalSub"></span></div>
 	<div class="tr">
+		<strong id="money">R$ 0</strong>
 		<button data-press="call" aria-label="Escolher carro" title="Escolher carro"><svg viewBox="0 0 24 24"><path d="M4 16v-4l2-5h12l2 5v4M4 12h16M4 16h16v3h-3v-3M4 16v3h3v-3"/></svg></button>
 		<button data-press="pause" aria-label="Pausar" title="Pausar"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
 	</div>
-	<div id="speed" hidden><b id="kmh">0</b><span>km/h</span><i id="nitroBar"><u></u></i></div>
+	<div id="speed" hidden><svg id="dial" viewBox="-20 0 240 230" role="img" aria-label="Painel do carro"></svg></div>
 	<div id="stick"><div id="knob"></div></div>
 	<button id="action" class="pill" data-press="action" hidden></button>
 	<div class="pad foot">
@@ -69,7 +72,7 @@
 
 <section id="shop" class="sheet" hidden>
 	<div class="side">
-		<h2>Oficina</h2><p id="wallet"></p>
+		<h2>Oficina</h2><p id="wallet"></p><p id="fixed" hidden>A lataria foi consertada, por conta da casa.</p>
 		<div id="items"></div>
 		<h3>Pintura, R$ 100</h3><div id="paints"></div>
 		<button id="leave" class="main">Voltar para a rua</button>
