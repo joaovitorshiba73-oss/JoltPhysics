@@ -5,10 +5,12 @@ A small open world game for Android phones, tuned for the Motorola Edge 70 Fusio
 It uses the published [JoltPhysics.js](https://github.com/jrouwe/JoltPhysics.js) WebAssembly package and three.js, not a build of the `Jolt/` folder next to it.
 
 - `web/js/world.js`: island generation (heights, roads, town, trees, races). Pure data.
-- `web/js/physics.js`: height field, vehicles, `CharacterVirtual`, ray casts.
+- `web/js/physics.js`: height field, cars, the motorcycle, `CharacterVirtual`, ray casts.
 - `web/js/scene.js`, `town.js`, `models.js`, `textures.js`: rendering. All models and textures are made in code.
 - `web/js/materials.js`: roughness and metalness of every material, wear noise and reflections. The surroundings are captured into a small cube map as the player moves; the lightest graphics setting reflects the sky only.
-- `web/js/post.js`: ambient occlusion, bloom and grading (skipped by the lightest graphics setting). `effects.js`: smoke, dust and skid marks.
+- `web/js/reflection.js`: planar reflection of the wet road, drawn by a mirrored camera. Puddles use it sharp, damp asphalt blurred. Off in the lightest setting, which reflects the captured surroundings instead.
+- `web/js/post.js`: high dynamic range picture, ambient occlusion, sunbeams that follow the shadow map, bloom at six sizes and grading (skipped by the lightest graphics setting).
+- `web/js/spray.js`: water from the tyres, animated entirely in the vertex shader. `effects.js`: smoke, dust and skid marks.
 - `web/js/main.js`: game loop, missions, garage, maps and menus.
 - `android/`: full screen WebView host that serves `web/` from the APK, so the game works offline.
 

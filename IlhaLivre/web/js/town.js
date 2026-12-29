@@ -5,26 +5,32 @@ import * as M from './models.js';
 import * as X from './textures.js';
 import { pbr } from './materials.js';
 
-export const facadeMats = [];
+export const facadeMats = [], signMats = [], bulbs = [];
 const v = (x, y, z) => new T.Vector3(x, y, z);
 
-function facadeMaterial(set)
+function facadeMaterial(set, kind)
 {
+	const shop = kind === 3;
 	const m = new T.MeshStandardMaterial({ ...set, vertexColors: true, emissive: 0xffffff, emissiveIntensity: 0, roughness: 1, metalness: 0, envMapIntensity: 1.6 });
 	m.onBeforeCompile = s =>
 	{
-		s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aoH; varying vec2 vH;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvH = aoH;');
-		s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vH;')
+		s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aoH; varying vec3 vH;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvH = aoH;');
+		s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vH;')
 			.replace('#include <map_fragment>', 'vec4 tx = texture2D(map, vMapUv); diffuseColor.rgb *= tx.rgb;')
 			.replace('#include <color_fragment>', 'float occ = mix(0.42, 1.0, smoothstep(-0.2, 2.4, vH.x)) * mix(0.55, 1.0, smoothstep(0.0, 1.3, vH.y)); diffuseColor.rgb *= mix(vec3(1.0), vColor.rgb, tx.a) * mix(vec3(0.62, 0.55, 0.46), vec3(1.0), smoothstep(-0.1, 0.9, vH.x + tx.g * 0.4));')
+			// Every window draws its own lot from the seed of its wall, so the same ones light up each time
+			.replace('#include <emissivemap_fragment>', `vec2 room = floor(vMapUv * ${shop ? 'vec2(4.0, 1.0)' : '4.0'} + 1e-3); uvec3 z = uvec3(ivec3(int(room.x), int(room.y), int(vH.z + 0.5))) * uvec3(1597334677u, 3812015801u, 2798796415u); uint k = z.x ^ z.y ^ z.z; k = (k ^ (k >> 15)) * 2246822519u; k ^= k >> 13;
+				float lot = float(k & 1023u) / 1023.0, mood = float((k >> 10) & 1023u) / 1023.0; vec4 em = texture2D(emissiveMap, vEmissiveMapUv); float band = step(0.76, fract(vMapUv.y));
+				totalEmissiveRadiance *= em.rgb * ${shop ? 'mix(step(lot, 0.8), 1.0, band)' : 'step(lot, 0.36)'} * mix(vec3(0.55, 0.42, 0.3), vec3(1.15, 1.1, 1.0), mood);`)
 			.replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= occ; reflectedLight.directDiffuse *= mix(1.0, occ, 0.4); reflectedLight.indirectSpecular *= occ;');
 	};
-	facadeMats.push(m); return pbr(m, 'facade', { strength: 0.8 });
+	facadeMats.push(m); return pbr(m, shop ? 'shop' : 'facade', { strength: 0.8 });
 }
 
 export function build(scene, landmarks, terrainMat)
 {
-	const R = W.rng(31), sets = X.facades().map(facadeMaterial), tiles = X.roofTiles(), roofMat = pbr(new T.MeshStandardMaterial({ ...tiles, vertexColors: true, roughness: 0.82 }), 'roof', { strength: 0.5 }), cells = new Map();
+	let walls = 0;
+	const R = W.rng(31), sets = X.facades().map((s, i) => facadeMaterial(s, i)), tiles = X.roofTiles(), roofMat = pbr(new T.MeshStandardMaterial({ ...tiles, vertexColors: true, roughness: 0.82 }), 'roof', { strength: 0.5 }), cells = new Map();
 	const cell = b => { const k = Math.abs(b.x - W.TOWN.x) < 160 && Math.abs(b.z - W.TOWN.z) < 150 ? `${b.x < W.TOWN.x},${b.z < W.TOWN.z}` : `${Math.round(b.x / 200)};${Math.round(b.z / 200)}`; if (!cells.has(k)) cells.set(k, { walls: sets.map(() => new M.Builder()), roof: new M.Builder(), props: new M.Builder() }); return cells.get(k); };
 	for (const b of W.buildings)
 	{
@@ -33,7 +39,7 @@ export function build(scene, landmarks, terrainMat)
 		const style = b.church || b.roof === 'hip' ? 0 : b.h > 13 ? (R() < 0.55 ? 1 : 2) : b.h > 9 ? (R() < 0.5 ? 2 : 0) : R() < 0.5 ? 0 : 2, base = b.base ?? 0, split = b.shop ? 3.2 : base, off = Math.floor(R() * 4) / 4, TRIM = 0xefe8da;
 		[[-hw, hd, hw, hd, b.w, 0], [hw, hd, hw, -hd, b.d, 1], [hw, -hd, -hw, -hd, b.w, 2], [-hw, -hd, -hw, hd, b.d, 3]].forEach(([x0, z0, x1, z1, len, side]) =>
 		{
-			const n = Math.max(1, Math.round(len / 3.4)), u = n / 4, floors = Math.max(1, Math.round((b.h - split) / 3.2)), wall = (B, y0, y1, v1) => { B.base = [b.y + base, b.y + b.h]; B.quad(P(x0, y0, z0), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z0), b.color, [off, 0, off + u, v1]); B.base = null; };
+			const n = Math.max(1, Math.round(len / 3.4)), u = n / 4, floors = Math.max(1, Math.round((b.h - split) / 3.2)), wall = (B, y0, y1, v1) => { B.base = [b.y + base, b.y + b.h]; B.seed = ++walls; B.quad(P(x0, y0, z0), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z0), b.color, [off, 0, off + u, v1]); B.base = null; };
 			if (b.shop) wall(g.walls[3], 0, Math.min(3.2, b.h), 1);
 			if (b.h > split + 0.1) wall(g.walls[style], split, b.h, floors / 4);
 			// Relief along this side. (ox, oz) points out of the wall.
@@ -70,8 +76,9 @@ export function build(scene, landmarks, terrainMat)
 		}
 		if (b.sign)
 		{
-			const t = new T.CanvasTexture(X.canvas(512, 96, (g2, w, h) => { g2.fillStyle = b.sign === 'OFICINA' ? '#c8371e' : '#14506b'; g2.fillRect(0, 0, w, h); g2.strokeStyle = '#fff'; g2.lineWidth = 5; g2.strokeRect(7, 7, w - 14, h - 14); g2.fillStyle = '#fff'; g2.font = '800 70px "Barlow Condensed", sans-serif-condensed, sans-serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText(b.sign, w / 2, h / 2 + 4); })); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4;
-			const m = new T.Mesh(new T.PlaneGeometry(9, 1.7), new T.MeshStandardMaterial({ map: t, roughness: 0.32, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.25 })); m.position.set(b.x, b.y + b.h + 1.7, b.z + b.face * (hd + 0.42)); if (b.face < 0) m.rotation.y = Math.PI; scene.add(m); box(9.3, 2, 0.25, 0, b.h + 1.7, b.face * (hd + 0.27), 0x2c2f31);
+			const board = (back, ink) => { const c = new T.CanvasTexture(X.canvas(1024, 192, (g2, w, h) => { g2.scale(2, 2); w /= 2; h /= 2; g2.fillStyle = back; g2.fillRect(0, 0, w, h); g2.strokeStyle = g2.fillStyle = ink; g2.lineWidth = 5; g2.strokeRect(7, 7, w - 14, h - 14); g2.font = '800 70px "Barlow Condensed", sans-serif-condensed, sans-serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText(b.sign, w / 2, h / 2 + 4); })); c.colorSpace = T.SRGBColorSpace; c.anisotropy = 8; return c; }, red = b.sign === 'OFICINA';
+			const mat = new T.MeshStandardMaterial({ map: board(red ? '#c8371e' : '#14506b', '#fff'), roughness: 0.32, emissive: 0xffffff, emissiveMap: board(red ? '#5a1408' : '#06283a', '#fff0d8'), emissiveIntensity: 0.25 }); signMats.push(mat);		// Dark board, bright letters: readable at any hour
+			const m = new T.Mesh(new T.PlaneGeometry(9, 1.7), mat); m.position.set(b.x, b.y + b.h + 1.7, b.z + b.face * (hd + 0.42)); if (b.face < 0) m.rotation.y = Math.PI; scene.add(m); box(9.3, 2, 0.25, 0, b.h + 1.7, b.face * (hd + 0.27), 0x2c2f31);
 		}
 		if (b.church)
 		{
@@ -98,8 +105,14 @@ export function build(scene, landmarks, terrainMat)
 	for (let i = 0; i < 22; ++i) { const x = -70 + i * 12 + R() * 5, z = 656 + R() * 7, h = W.heightAt(x, z); if (Math.abs(x - 128) < 14) continue; props.cyl(0.04, 0.04, 2.3, x, h + 1.1, z, 0xf2f2f2, 6); for (let k = 0; k < 8; ++k) props.add(new T.ConeGeometry(1.55, 0.6, 4, 1, true, k * Math.PI / 4, Math.PI / 4), k % 2 ? 0xffffff : K[i % 5], M.at(x, h + 2.4, z)); props.box(0.7, 0.08, 1.7, x + 1.4, h + 0.35, z, K[(i + 2) % 5]).box(0.7, 0.08, 0.8, x + 1.4, h + 0.55, z - 1.1, K[(i + 2) % 5], 0, -0.7); }
 	for (const x of [-20, 95, 170]) { const h = W.heightAt(x, 646); props.box(5, 1.1, 4, x, h + 0.55, 646, 0xd9b98a).box(5.4, 0.12, 4.4, x, h + 1.16, 646, 0x8a5a36).box(4.6, 1.3, 0.1, x, h + 1.8, 644.2, 0x2d6f74); for (const [a, b] of [[-2.4, -1.9], [2.4, -1.9], [2.4, 1.9], [-2.4, 1.9]]) props.cyl(0.09, 0.1, 2.8, x + a, h + 1.4, 646 + b, 0x6e4a2c, 7); for (let i = 0; i < 3; ++i) props.add(new T.ConeGeometry(4.7 - i * 1.1, 1, 9), i % 2 ? 0xc99c5c : 0xb58746, M.at(x, h + 3.1 + i * 0.5, 646, 0, i)); for (let i = 0; i < 4; ++i) props.cyl(0.2, 0.2, 0.08, x - 1.8 + i * 1.2, h + 0.75, 648.7, 0xff5a3c, 10).cyl(0.04, 0.04, 0.75, x - 1.8 + i * 1.2, h + 0.37, 648.7, 0x4a5257, 6); }
 	for (let i = 0; i < 14; ++i) { const z = 668 + i * 5; for (let k = 0; k < 9; ++k) props.box(5, 0.12, 0.5, 225, 2.67, z - 2.2 + k * 0.555, (k + i) % 3 ? 0x9b6f47 : 0xaa7d53); for (const k of [-2.2, 2.2]) props.cyl(0.16, 0.16, 9, 225 + k, -1.6, z, 0x5e4630, 7).box(0.1, 0.9, 0.1, 225 + k, 3.1, z, 0x6e5238).box(0.08, 0.08, 5, 225 + k, 3.55, z, 0x6e5238).box(0.05, 0.05, 5, 225 + k, 3.2, z, 0x6e5238); props.box(4.6, 0.2, 0.2, 225, 2.45, z, 0x5e4630); }
+	// Strings of light bulbs: along the seafront and across the church square
+	const B = bulbs, swag = (a, c, n, sag) => { let was = null; for (let i = 0; i <= n; ++i) { const t = i / n, p = v(a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t - Math.sin(t * Math.PI) * sag, a[2] + (c[2] - a[2]) * t); if (was) { const d = v(p.x - was.x, p.y - was.y, p.z - was.z), l = d.length(); props.box(0.02, 0.02, l, (was.x + p.x) / 2, (was.y + p.y) / 2, (was.z + p.z) / 2, 0x23282a, Math.atan2(d.x, d.z), -Math.asin(d.y / l)); } if (i && i < n) { B.push([p.x, p.y - 0.11, p.z]); props.cyl(0.022, 0.022, 0.06, p.x, p.y - 0.035, p.z, 0x23282a, 5); } was = p; } };
+	const mast = (x, z, h) => { props.cyl(0.05, 0.07, h, x, y + h / 2, z, 0x39444a, 8).ball(0.08, x, y + h + 0.04, z, 0xd9a441); W.poles.push([x, z, h]); };
+	const tops = Array.from({ length: 15 }, (_, i) => [-74 + i * 19, y + 4.1, 639.2]); tops.forEach(([x, , z]) => mast(x, z, 4.2)); for (let i = 1; i < tops.length; ++i) swag(tops[i - 1], tops[i], 13, 0.95);
+	const ring = [[-12, -11], [12, -11], [12, 11], [-12, 11]].map(([a, b]) => [sq.x + a, y + 5, sq.z + b]), hub = [sq.x, y + 5.9, sq.z]; ring.forEach(([x, , z]) => mast(x, z, 5.1)); props.cyl(0.05, 0.06, 4, sq.x, y + 4, sq.z, 0x39444a, 8); ring.forEach((p, i) => { swag(p, ring[(i + 1) % 4], 13, 1.1); swag(p, hub, 9, 0.7); });
 	landmarks(props);
 
+	const bulb = new T.InstancedMesh(new T.SphereGeometry(0.065, 7, 5), M.bulbMat, B.length); B.forEach((p, i) => bulb.setMatrixAt(i, M.at(...p))); bulb.computeBoundingSphere(); scene.add(bulb);
 	// Raised pavements share the ground material so that the stones line up
 	const slab = new M.Builder(); for (let a = 0; a < 4; ++a) for (let b = 0; b < 4; ++b) slab.box(2 * W.SLAB[0], 0.6, 2 * W.SLAB[1], W.TOWN.x + (a - 1.5) * 70, W.PAVE_Y - 0.3, W.TOWN.z + (b - 1.5) * 65, 0xffffff);
 	scene.add(M.mesh(slab.build(), terrainMat, false, true));

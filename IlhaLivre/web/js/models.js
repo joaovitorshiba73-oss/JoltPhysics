@@ -1,12 +1,12 @@
 // Procedural models. Everything is built from code, there are no asset files.
 import * as T from 'three';
 import { SPECS } from './specs.js';
-import { SURFACES, surfaceOf, pbr } from './materials.js';
+import { SURFACES, surfaceOf, pbr, coat } from './materials.js';
 
 // Merges coloured primitives into one geometry so that a whole prop is a single draw call
 export class Builder
 {
-	constructor() { this.p = []; this.n = []; this.c = []; this.uv = []; this.h = []; this.base = null; this.rect = null; this.s = []; this.surface = null; }
+	constructor() { this.p = []; this.n = []; this.c = []; this.uv = []; this.h = []; this.base = null; this.rect = null; this.s = []; this.surface = null; this.seed = 0; }
 	// Surface of the parts that follow, or null to go by their colour
 	as(name) { this.surface = name ? SURFACES[name] : null; return this; }
 	rod(p0, p1, r, color) { const d = new T.Vector3().subVectors(p1, p0); return this.add(new T.CapsuleGeometry(r, d.length(), 3, 8), color, new T.Matrix4().compose(p0.clone().add(p1).multiplyScalar(0.5), new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()), one)); }
@@ -28,7 +28,7 @@ export class Builder
 	{
 		const n = new T.Vector3().subVectors(b, a).cross(new T.Vector3().subVectors(c, a)).normalize(), k = new T.Color(color), f = this.surface ?? surfaceOf(color);
 		for (const [v, s, t] of [[a, uv[0], uv[1]], [b, uv[2], uv[1]], [c, uv[2], uv[3]], [a, uv[0], uv[1]], [c, uv[2], uv[3]], [d, uv[0], uv[3]]])
-		{ this.p.push(v.x, v.y, v.z); this.n.push(n.x, n.y, n.z); this.c.push(k.r, k.g, k.b); this.s.push(...f); this.uv.push(s, t); if (this.base) this.h.push(v.y - this.base[0], this.base[1] - v.y); }
+		{ this.p.push(v.x, v.y, v.z); this.n.push(n.x, n.y, n.z); this.c.push(k.r, k.g, k.b); this.s.push(...f); this.uv.push(s, t); if (this.base) this.h.push(v.y - this.base[0], this.base[1] - v.y, this.seed); }
 		return this;
 	}
 	// Four corners with their own texture coordinates
@@ -51,7 +51,7 @@ export class Builder
 		g.setAttribute('position', new T.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(this.n, 3));
 		g.setAttribute('color', new T.Float32BufferAttribute(this.c, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(this.uv, 2));
 		if (this.s.length === this.p.length) g.setAttribute('surf', new T.Float32BufferAttribute(this.s, 3));
-		if (this.h.length) g.setAttribute('aoH', new T.Float32BufferAttribute(this.h, 2));
+		if (this.h.length) g.setAttribute('aoH', new T.Float32BufferAttribute(this.h, 3));
 		return g;
 	}
 }
@@ -63,6 +63,7 @@ export const glassMat = pbr(new T.MeshStandardMaterial({ color: 0x14201f, roughn
 export const headMat = new T.MeshStandardMaterial({ roughness: 0.12, color: 0xfff6d8, emissive: 0xfff0c0, emissiveIntensity: 0.15 });
 export const tailMat = new T.MeshStandardMaterial({ roughness: 0.18, color: 0xc81e1e, emissive: 0xff2010, emissiveIntensity: 0.15 });
 export const lampMat = new T.MeshStandardMaterial({ roughness: 0.3, color: 0xfff1c9, emissive: 0xffd98a, emissiveIntensity: 0 });
+export const bulbMat = new T.MeshStandardMaterial({ roughness: 0.3, color: 0xffc070, emissive: 0xff9438, emissiveIntensity: 0 });
 export const mesh = (g, m = propMat, cast = true, receive = false) => { const o = new T.Mesh(g, m); o.castShadow = cast; o.receiveShadow = receive; return o; };
 
 // ---- Vehicles -------------------------------------------------------------------------------
@@ -160,12 +161,72 @@ function driverGeometry(type, { skin = 0x9a6440, shirt = 0xffd23f, hair = 0x2416
 	return b.build();
 }
 
-export const carGround = type => PROFILES[type].ground;
+export const carGround = type => type === 'moto' ? MOTO.ground : PROFILES[type].ground;
+
+// ---- Motorcycle -----------------------------------------------------------------------------
+const MOTO = { ground: -0.69, caster: SPECS.moto.caster, head: [0.357, 0.4], fork: 0.78 };
+let motoGeos;
+function motoGeometry()
+{
+	if (motoGeos) return motoGeos;
+	const v = (x, y, z) => new T.Vector3(x, y, z), r = SPECS.moto.radius, h = Math.PI / 2, paint = new Builder(), det = new Builder(), fork = new Builder(), forkPaint = new Builder(), head = new Builder(), tail = new Builder(), wheel = new Builder(), stand = new Builder().as('steel').rod(v(-0.12, -0.3, 0), v(-0.3, -0.67, -0.04), 0.012, 0x3a3e42);
+	const egg = (b, rad, x, y, z, sx, sy, sz, color = 0xffffff, rx = 0) => b.add(new T.SphereGeometry(rad, 26, 18), color, at(x, y, z, rx).scale(new T.Vector3(sx, sy, sz)));
+	// Wheel: round tyre, chrome rim, spokes and a brake disc
+	wheel.as('rubber').add(new T.TorusGeometry(r - 0.062, 0.062, 12, 32), 0x1b1b1c, at(0, 0, 0, 0, h)).as('chrome').add(new T.TorusGeometry(r - 0.115, 0.02, 8, 32), CHROME, at(0, 0, 0, 0, h)).cyl(0.035, 0.035, 0.15, 0, 0, 0, CHROME, 12, 0, h).as('steel').cyl(0.12, 0.12, 0.008, 0.06, 0, 0, 0x8a8f94, 24, 0, h);
+	for (let i = 0; i < 14; ++i) { const a = i / 14 * Math.PI * 2, k = i % 2 ? 0.03 : -0.03; const p = v(k, Math.cos(a) * 0.03, Math.sin(a) * 0.03), d = v(0, Math.cos(a + 0.3) * (r - 0.12), Math.sin(a + 0.3) * (r - 0.12)).sub(p), l = d.length(); wheel.add(new T.CylinderGeometry(0.0035, 0.0035, l, 4, 1, true), 0xc9ced2, new T.Matrix4().compose(p.addScaledVector(d, 0.5), new T.Quaternion().setFromUnitVectors(v(0, 1, 0), d.normalize()), one)); }
+	// Tank, side covers and tail
+	egg(paint, 0.2, 0, 0.215, 0.13, 0.74, 0.68, 1.34, 0xffffff, 0.1); egg(paint, 0.12, 0, 0.13, -0.66, 0.78, 0.5, 1.7, 0xffffff, 0.2); for (const x of [-1, 1]) egg(paint, 0.12, x * 0.1, 0.02, -0.28, 0.35, 0.8, 1.15);
+	det.as('chrome').cyl(0.035, 0.035, 0.02, 0, 0.355, 0.16, CHROME, 16);
+	det.as('leather').add(new T.CapsuleGeometry(0.12, 0.42, 6, 16), 0x3b2116, at(0, 0.13, -0.36, h).scale(v(1, 1, 0.55))).add(new T.CapsuleGeometry(0.1, 0.16, 6, 16), 0x3b2116, at(0, 0.185, -0.56, h).scale(v(1, 1, 0.5)));
+	// Frame, engine with cooling fins, swing arm and shocks
+	det.as('painted'); const F = 0x17191b, tubes = [[0, 0.3, 0.36, 0, -0.32, 0.26], [0, 0.26, 0.36, 0, 0.09, -0.2], [0, 0.09, -0.2, 0, 0.09, -0.6]]; for (const [a, b, c, d, f, g] of tubes) det.rod(v(a, b, c), v(d, f, g), 0.022, F); for (const x of [-0.085, 0.085]) det.rod(v(x, -0.34, 0.26), v(x, -0.34, -0.16), 0.018, F).rod(v(x, -0.34, -0.16), v(x, 0.09, -0.3), 0.018, F).rod(v(x, -0.2, -0.12), v(x, -0.355, -0.72), 0.022, F);
+	det.as('alloy').cyl(0.13, 0.13, 0.26, 0, -0.2, -0.02, 0x9aa0a5, 20, 0, h).box(0.2, 0.17, 0.26, 0, -0.23, 0.07, 0x85898d).cyl(0.075, 0.075, 0.02, 0.14, -0.2, -0.02, 0xd8dcdf, 20, 0, h).cyl(0.075, 0.075, 0.02, -0.14, -0.2, -0.02, 0xd8dcdf, 20, 0, h);
+	for (let i = 0; i < 7; ++i) det.box(0.2 - (i === 6 ? 0.05 : 0), 0.012, 0.18, 0, -0.1 + i * 0.027, 0.1 + i * 0.006, 0x55595d, 0, 0.2);
+	det.box(0.13, 0.19, 0.12, 0, -0.02, 0.11, 0x3c4044, 0, 0.2); det.as('steel').box(0.02, 0.02, 0.62, -0.075, -0.24, -0.4, 0x4a4d50, 0, -0.22).box(0.02, 0.02, 0.62, -0.075, -0.33, -0.42, 0x4a4d50, 0, -0.06);
+	for (const x of [-0.11, 0.11]) { det.as('chrome').rod(v(x, 0.06, -0.52), v(x, -0.33, -0.7), 0.013, CHROME).as('enamel'); for (let i = 0; i < 8; ++i) det.add(new T.TorusGeometry(0.028, 0.006, 5, 12), 0xd9412f, at(x, 0.02 - i * 0.033, -0.54 - i * 0.0152, h - 0.42)); }
+	// Exhaust: header pipe down from the cylinder, then a silencer beside the rear wheel
+	const pipe = [v(0.05, 0, 0.19), v(0.07, -0.1, 0.27), v(0.1, -0.24, 0.27), v(0.13, -0.335, 0.17), v(0.15, -0.35, -0.02), v(0.17, -0.335, -0.26)]; det.as('chrome').add(new T.TubeGeometry(new T.CatmullRomCurve3(pipe), 26, 0.024, 10), CHROME).add(new T.CylinderGeometry(0.05, 0.032, 0.52, 18), CHROME, at(0.18, -0.29, -0.5, -h + 0.14)).as('rubber').cyl(0.03, 0.03, 0.012, 0.18, -0.253, -0.764, 0x070707, 14, h);
+	for (const x of [-1, 1]) det.as('steel').rod(v(x * 0.08, -0.3, -0.06), v(x * 0.26, -0.3, -0.06), 0.012, 0x3a3e42).as('rubber').rod(v(x * 0.19, -0.3, -0.06), v(x * 0.27, -0.3, -0.06), 0.02, 0x141414);
+	det.as('painted').add(new T.TorusGeometry(r + 0.03, 0.045, 6, 18, 1.5), F, at(0, -0.355, -0.72, 0, h).multiply(new T.Matrix4().makeRotationZ(1.0))).as('plastic').box(0.2, 0.13, 0.012, 0, 0, -0.9, 0xe8ecee, 0, 0.3); tail.box(0.15, 0.05, 0.04, 0, 0.12, -0.87, 0xffffff);
+	// Fork, in its own tilted space: y runs along the steering axis, the wheel sits at the bottom
+	const L = MOTO.fork, c = MOTO.caster; fork.as('chrome'); for (const x of [-0.09, 0.09]) fork.cyl(0.02, 0.02, L * 0.62, x, -L * 0.18, 0, CHROME, 12).as('alloy').cyl(0.028, 0.026, L * 0.5, x, -L * 0.75, 0, 0x9aa0a5, 12).as('chrome');
+	fork.as('painted').box(0.24, 0.03, 0.07, 0, 0.06, 0, F).box(0.24, 0.03, 0.07, 0, -0.1, 0, F).as('chrome').cyl(0.022, 0.022, 0.2, 0, 0, 0, CHROME, 10);
+	const bar = [v(-0.37, 0.15, -0.12), v(-0.24, 0.16, -0.06), v(-0.13, 0.1, 0), v(0.13, 0.1, 0), v(0.24, 0.16, -0.06), v(0.37, 0.15, -0.12)]; fork.add(new T.TubeGeometry(new T.CatmullRomCurve3(bar), 30, 0.012, 8), CHROME);
+	for (const x of [-1, 1]) fork.as('rubber').rod(v(x * 0.27, 0.161, -0.074), v(x * 0.38, 0.149, -0.124), 0.018, 0x141414).as('chrome').rod(v(x * 0.25, 0.165, -0.06), v(x * 0.3, 0.3, -0.05), 0.005, CHROME).add(new T.SphereGeometry(0.05, 14, 10), CHROME, at(x * 0.31, 0.33, -0.05).scale(v(1.2, 0.8, 0.25))).rod(v(x * 0.24, 0.15, -0.02), v(x * 0.36, 0.145, -0.07), 0.005, CHROME);
+	fork.as('chrome').add(new T.SphereGeometry(0.095, 22, 14), CHROME, at(0, -0.01, 0.12, c).scale(v(1, 1, 0.85))).add(new T.TorusGeometry(0.088, 0.01, 8, 28), CHROME, at(0, 0.019, 0.182, c)).cyl(0.04, 0.045, 0.05, 0, 0.13, 0.05, CHROME, 18, 0.5).as('glazing').cyl(0.034, 0.034, 0.004, 0, 0.154, 0.037, 0xf4f1e6, 18, 0.5);
+	head.add(new T.SphereGeometry(0.084, 20, 10, 0, 6.3, 0, h), 0xffffff, at(0, 0.014, 0.172, h + c).scale(v(1, 0.35, 1)));
+	forkPaint.add(new T.TorusGeometry(r + 0.03, 0.052, 8, 22, 1.7), 0xffffff, at(0, -L, 0, 0, h).multiply(new T.Matrix4().makeRotationZ(0.95)));
+	return motoGeos = { paint: paint.build(), det: det.build(), fork: fork.build(), forkPaint: forkPaint.build(), head: head.build(), tail: tail.build(), wheel: wheel.build(), stand: stand.build() };
+}
+
+function makeRider({ skin = 0x9a6440, shirt = 0xffd23f, pants = 0x2b59c3 } = {})
+{
+	const v = (x, y, z) => new T.Vector3(x, y, z), b = new Builder().as('cloth'), shell = new Builder(), o = new T.Group(), HX = 0, HY = 0.9, HZ = 0.12;
+	b.add(new T.CapsuleGeometry(0.16, 0.3, 6, 16), shirt, at(0, 0.45, -0.13, 0.42).scale(v(1.12, 1, 0.82))).add(new T.CapsuleGeometry(0.15, 0.06, 5, 14), pants, at(0, 0.25, -0.24, 0.3).scale(v(1.15, 1, 0.95)));
+	for (const s of [-1, 1])
+	{
+		b.as('cloth').rod(v(s * 0.09, 0.23, -0.2), v(s * 0.2, 0.13, 0.18), 0.078, pants).rod(v(s * 0.2, 0.13, 0.18), v(s * 0.2, -0.22, -0.02), 0.058, pants).rod(v(s * 0.19, 0.62, -0.03), v(s * 0.34, 0.45, 0.06), 0.056, shirt).rod(v(s * 0.34, 0.45, 0.06), v(s * 0.345, 0.47, 0.2), 0.045, shirt);
+		b.as('leather').rod(v(s * 0.2, -0.24, -0.03), v(s * 0.2, -0.26, 0.1), 0.045, 0x2a1a12).ball(0.045, s * 0.345, 0.47, 0.235, 0x2a1a12);
+	}
+	b.as('skin').cyl(0.055, 0.06, 0.1, HX, HY - 0.15, HZ - 0.04, skin).as('rubber').add(new T.TorusGeometry(0.105, 0.016, 6, 24), 0x141414, at(HX, HY - 0.125, HZ, Math.PI / 2));
+	b.as('glazing').add(new T.SphereGeometry(0.1595, 26, 12, Math.PI / 2 - 1.05, 2.1, 1.12, 0.62), 0x10181c, at(HX, HY, HZ).scale(v(0.92, 1.03, 1.08)).multiply(new T.Matrix4().makeRotationY(Math.PI)).multiply(new T.Matrix4().makeRotationY(Math.PI)));
+	shell.add(new T.SphereGeometry(0.155, 32, 22, 0, Math.PI * 2, 0, 2.5), 0xffffff, at(HX, HY, HZ).scale(v(0.92, 1.03, 1.08))).add(new T.SphereGeometry(0.085, 20, 12), 0xffffff, at(HX, HY - 0.085, HZ + 0.105).scale(v(1.05, 0.6, 0.72))).add(new T.TorusGeometry(0.1552, 0.006, 6, 40, Math.PI * 1.15), 0xff5a3c, at(HX, HY, HZ, 0, Math.PI / 2).scale(v(1.06, 1.02, 3)).multiply(new T.Matrix4().makeRotationZ(0.35)));
+	const helmet = coat(0xf4f1e6); o.add(mesh(b.build()), mesh(shell.build(), helmet)); return o;
+}
+
+function makeMoto(color, driver)
+{
+	const g = motoGeometry(), o = new T.Group(), paint = coat(color), head = new T.Group(), fork = new T.Group(), s = SPECS.moto;
+	head.position.set(0, ...MOTO.head); head.rotation.x = -MOTO.caster; fork.add(mesh(g.fork), mesh(g.forkPaint, paint), mesh(g.head, headMat, false)); head.add(fork);
+	o.driver = makeRider(driver); o.stand = mesh(g.stand); o.add(mesh(g.paint, paint), mesh(g.det), mesh(g.tail, tailMat, false), head, o.driver, o.stand);
+	o.wheels = s.axle.map(z => { const w = mesh(g.wheel); w.rotation.order = 'YXZ'; w.position.set(0, MOTO.ground + s.radius, z); o.add(w); return w; });
+	o.fork = fork; o.paint = paint; return o;
+}
 
 export function makeCar(type, color, driver)
 {
-	const g = carGeometry(type), s = SPECS[type], o = new T.Group();
-	const paint = pbr(new T.MeshStandardMaterial({ color, roughness: 0.13, metalness: 0.25 }), 'paint', { wear: true, strength: 1 });
+	if (type === 'moto') return makeMoto(color, driver);
+	const g = carGeometry(type), s = SPECS[type], o = new T.Group(), paint = coat(color);
 	o.add(mesh(g.paint, paint), mesh(g.det), mesh(g.glass, glassMat), mesh(g.head, headMat, false), mesh(g.tail, tailMat, false));
 	o.children[2].renderOrder = 2; o.driver = mesh(driverGeometry(type, driver)); o.add(o.driver);
 	o.wheels = [0, 1, 2, 3].map(i =>

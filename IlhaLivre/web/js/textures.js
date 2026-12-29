@@ -99,8 +99,8 @@ class Layers
 const GLASS = ['#31505e', '#2a4552', '#3b5c68', '#263e4a'], LIT = ['#ffc873', '#ffdca0', '#ffb861', '#e9efff'];
 function pane(L, x, y, w, h, i, lit, cols = 2, rows = 2, frame = '#f7f5ef', fr = 5)
 {
-	L.rect(x - fr - 5, y - fr - 5, w + 2 * fr + 10, h + 2 * fr + 10, { c: '#d8d2c6', m: 0.35, z: 0.66, r: 0.8 }).rect(x - fr, y - fr, w + 2 * fr, h + 2 * fr, { c: frame, m: 0, z: 0.42, r: 0.5 }).rect(x, y, w, h, { c: GLASS[i % 4], m: 0, z: 0.16, r: 0.07, n: lit ? LIT[i % 4] : '#000' });
-	if (i % 3) { const k = i % 2 ? 0.34 : 0.22; for (const s of [0, 1]) L.rect(x + (s ? w * (1 - k) : 0), y, w * k, h, { c: ['#b9ad98', '#8fa3a0', '#a98f86'][i % 3], r: 0.5 }); }	// Curtains
+	L.rect(x - fr - 5, y - fr - 5, w + 2 * fr + 10, h + 2 * fr + 10, { c: '#d8d2c6', m: 0.35, z: 0.66, r: 0.8 }).rect(x - fr, y - fr, w + 2 * fr, h + 2 * fr, { c: frame, m: 0, z: 0.42, r: 0.5 }).rect(x, y, w, h, { c: GLASS[i % 4], m: 0, z: 0.16, r: 0.07, n: LIT[i % 4] });
+	if (i % 3) { const k = i % 2 ? 0.34 : 0.22; for (const s of [0, 1]) L.rect(x + (s ? w * (1 - k) : 0), y, w * k, h, { c: ['#b9ad98', '#8fa3a0', '#a98f86'][i % 3], r: 0.5, n: ['#a8753c', '#8a7a5c', '#a0643a'][i % 3] }); }	// Curtains
 	const g = L.g.c, l = g.createLinearGradient(x, y, x + w, y + h); l.addColorStop(0, 'rgba(210,235,245,.34)'); l.addColorStop(0.45, 'rgba(210,235,245,.03)'); g.fillStyle = l; g.fillRect(x, y, w, h);
 	for (let c = 1; c < cols; ++c) L.rect(x + w * c / cols - 2.5, y, 5, h, { c: frame, z: 0.4, r: 0.5, n: '#000' }); for (let r = 1; r < rows; ++r) L.rect(x, y + h * r / rows - 2, w, 4, { c: frame, z: 0.4, r: 0.5, n: '#000' });
 	L.soft(x, y, w, 26, 0.5);
@@ -109,7 +109,7 @@ function pane(L, x, y, w, h, i, lit, cols = 2, rows = 2, frame = '#f7f5ef', fr =
 export function facades()
 {
 	const R = W.rng(71), S = 1024, K = 256, sets = [];
-	const cells = fn => { const L = new Layers(S, S); for (let i = 0; i < 16; ++i) fn(L, (i % 4) * K, (i >> 2) * K, i, R() < 0.48); return L; };
+	const cells = fn => { const L = new Layers(S, S); for (let i = 0; i < 16; ++i) fn(L, (i % 4) * K, (i >> 2) * K, i, true); return L; };
 	const SH = ['#2f6f73', '#7a3f2c', '#3e6a48', '#3a5a86'];
 	sets.push(cells((L, x, y, i, lit) =>	// Colonial: wooden shutters, moulding between floors
 	{
@@ -132,10 +132,15 @@ export function facades()
 	const L = new Layers(S, K), AW = ['#c93d2a', '#1f7f7a', '#d99a1c', '#2b56b0'], NAMES = ['PADARIA', 'FARMÁCIA', 'SURF', 'MERCADO'];
 	for (let i = 0; i < 4; ++i)
 	{
-		const x = i * K; L.rect(x, 0, K, 14, { c: '#efe9dc', m: 0.2, z: 0.9 }).soft(x, 14, K, 16, 0.4); L.rect(x + 14, 24, 228, 34, { c: AW[i], m: 0, z: 0.8, r: 0.5, n: i % 2 ? '#5a4a30' : '#000' });
-		const g = L.g.c; g.fillStyle = '#fffaf0'; g.font = '800 30px "Barlow Condensed","Roboto Condensed",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(NAMES[i], x + 128, 43);
-		pane(L, x + 20, 104, 128, 106, i + 1, i !== 1, 2, 1, '#30383c', 5); L.rect(x + 14, 218, 140, 38, { c: '#a89d8b', m: 0.3, z: 0.66 });
-		L.rect(x + 170, 92, 66, 164, { c: '#4d3323', m: 0, z: 0.7, r: 0.6 }).rect(x + 176, 98, 54, 158, { c: '#7a4e33', z: 0.4, r: 0.5 }).rect(x + 183, 106, 40, 62, { c: '#2d4854', z: 0.2, r: 0.08, n: i !== 1 ? '#e0a860' : '#000' }).rect(x + 183, 182, 40, 58, { c: '#6a4129', z: 0.3 }).rect(x + 222, 176, 5, 14, { c: '#e6c46a', z: 0.7, r: 0.3 });
+		const x = i * K; L.rect(x, 0, K, 14, { c: '#efe9dc', m: 0.2, z: 0.9 }).soft(x, 14, K, 16, 0.4); L.rect(x + 14, 24, 228, 34, { c: AW[i], m: 0, z: 0.8, r: 0.5, n: ['#3a0f08', '#062422', '#3a2604', '#0a1838'][i] });
+		const g = L.g.c; g.fillStyle = '#fffaf0'; g.font = '800 30px "Barlow Condensed","Roboto Condensed",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(NAMES[i], x + 128, 43); { const q = L.g.n; q.fillStyle = '#ffe9c4'; q.font = g.font; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText(NAMES[i], x + 128, 43); }		// The letters glow, their board only a little
+		pane(L, x + 20, 104, 128, 106, i + 1, true, 1, 1, '#30383c', 5);
+		{	// Lit from above, with goods on shelves in front of the light
+			const q = L.g.n, l = q.createLinearGradient(0, 104, 0, 210), warm = [[255, 205, 130], [215, 235, 255], [255, 214, 150], [255, 226, 170]][i]; l.addColorStop(0, `rgb(${warm})`); l.addColorStop(0.5, `rgb(${warm.map(v => v * 0.72 | 0)})`); l.addColorStop(1, `rgb(${warm.map(v => v * 0.4 | 0)})`); q.fillStyle = l; q.fillRect(x + 20, 104, 128, 106);
+			for (let s = 0; s < 3; ++s) { const y = 143 + s * 29; L.rect(x + 20, y, 128, 4, { n: '#2a1a0e' }); for (let k = 0; k < 11; ++k) { const w = 5 + R() * 5, h = 8 + R() * 14, c = `hsl(${R() * 360 | 0} 45% ${22 + R() * 25 | 0}%)`; L.rect(x + 23 + k * 11.3, y - h, w, h, { n: c, c }); } }
+			L.rect(x + 82, 104, 4, 106, { c: '#30383c', n: '#000' });
+		} L.rect(x + 14, 218, 140, 38, { c: '#a89d8b', m: 0.3, z: 0.66 });
+		L.rect(x + 170, 92, 66, 164, { c: '#4d3323', m: 0, z: 0.7, r: 0.6 }).rect(x + 176, 98, 54, 158, { c: '#7a4e33', z: 0.4, r: 0.5 }).rect(x + 183, 106, 40, 62, { c: '#2d4854', z: 0.2, r: 0.08, n: '#e0a860' }).rect(x + 183, 182, 40, 58, { c: '#6a4129', z: 0.3 }).rect(x + 222, 176, 5, 14, { c: '#e6c46a', z: 0.7, r: 0.3 });
 		L.soft(x, 226, K, 30, 0.45, false);
 	}
 	sets.push(L.build(41, 5));
@@ -180,8 +185,16 @@ export function occlusion()
 		for (const t of W.trees) { const x = X(t.x), y = Z(t.z), r = (t.type === 1 ? 3.1 : 1.9) * t.s * k; if (x < -20 || y < -20 || x > px + 20 || y > px + 20) continue; const l = g.createRadialGradient(x, y, 0, x, y, r); l.addColorStop(0, 'rgba(0,0,0,.62)'); l.addColorStop(0.35, 'rgba(0,0,0,.34)'); l.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = l; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
 		g.filter = `blur(${blur}px)`; g.fillStyle = 'rgba(0,0,0,.85)'; for (const b of W.buildings) { g.save(); g.translate(X(b.x), Z(b.z)); g.rotate(-b.r); g.fillRect(-b.w / 2 * k - blur * 0.5, -b.d / 2 * k - blur * 0.5, b.w * k + blur, b.d * k + blur); g.restore(); } g.filter = 'none';
 	});
-	const tex = c => { const t = new T.CanvasTexture(c); t.flipY = false; t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; return t; };
+	const tex = c => { const t = new T.CanvasTexture(c); t.dark = c.getContext('2d').getImageData(0, 0, c.width, c.height); t.flipY = false; t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; return t; };
 	return [tex(make(0, 0, 2 * W.HALF, 1024, 1)), tex(make(W.TOWN.x, W.TOWN.z, AO_TOWN, 1024, 5))];
+}
+// Writes the light that the street lamps cast on the ground to the green channel of the town texture
+export function lampLight(t, lamps)
+{
+	const c = t.image, s = c.width, k = s / AO_TOWN, sum = new Float32Array(s * s), H = 5.2, R = 17;
+	for (const l of lamps) if (l) { const x = (l[0] - W.TOWN.x) * k + s / 2, z = (l[1] - W.TOWN.z) * k + s / 2, r = R * k; for (let j = Math.max(0, Math.ceil(z - r)); j < Math.min(s, z + r); ++j) for (let i = Math.max(0, Math.ceil(x - r)); i < Math.min(s, x + r); ++i) { const d = Math.hypot(i - x, j - z) / k; if (d < R) sum[j * s + i] += (H * H / (d * d + H * H)) ** 1.5 * (1 - d / R); } }
+	for (let i = 0; i < s * s; ++i) t.dark.data[i * 4 + 1] = Math.min(1, Math.sqrt(sum[i])) * 255;
+	c.getContext('2d').putImageData(t.dark, 0, 0); t.needsUpdate = true;
 }
 
 // One coconut palm frond, base at v = 0 and tip at v = 1. The alpha map cuts thin leaflets of uneven length out of the strip.

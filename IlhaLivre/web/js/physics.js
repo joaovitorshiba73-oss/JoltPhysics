@@ -123,30 +123,34 @@ export class Vehicle extends Tracked
 		const [cz, cl, ch] = spec.cabin, hull = new J.StaticCompoundShapeSettings(), none = new J.Quat(0, 0, 0, 1);		// Body plus cabin, so that a rolled car rests on its roof
 		hull.AddShape(new J.Vec3(0, 0, 0), none, new J.BoxShapeSettings(new J.Vec3(w / 2, h / 2, l / 2), 0.1), 0);
 		hull.AddShape(new J.Vec3(0, h / 2 + ch / 2 - 0.05, cz), none, new J.BoxShapeSettings(new J.Vec3(w * 0.42, ch / 2, cl / 2), 0.1), 0);
-		const offset = new J.OffsetCenterOfMassShapeSettings(V(0, -h * 0.95 - ch * 0.12, 0), hull);
+		const offset = new J.OffsetCenterOfMassShapeSettings(V(0, spec.moto ? -0.34 : -h * 0.95 - ch * 0.12, 0), hull);
 		super(addBody(offset.Create().Get(), pos, yaw(angle), true, { mass: spec.mass, friction: 0.35, angularDamping: 0.25 }));
 		const s = new J.VehicleConstraintSettings();
 		s.mMaxPitchRollAngle = 1.15;
 		s.mWheels.clear(); const wheelSettings = [];
-		const c = this.settings = new J.WheeledVehicleControllerSettings();
-		c.mEngine.mMaxTorque = spec.torque; c.mEngine.mMaxRPM = 6500; c.mEngine.mMinRPM = 900;
-		c.mTransmission.mClutchStrength = 10; c.mTransmission.mSwitchTime = 0.25; c.mTransmission.mSwitchLatency = 0.25;
+		const c = this.settings = spec.moto ? new J.MotorcycleControllerSettings() : new J.WheeledVehicleControllerSettings();
+		c.mEngine.mMaxTorque = spec.torque; c.mEngine.mMaxRPM = spec.moto ? 9500 : 6500; c.mEngine.mMinRPM = spec.moto ? 1100 : 900;
+		c.mTransmission.mClutchStrength = spec.moto ? 2 : 10;
+		c.mTransmission.mSwitchTime = 0.25; c.mTransmission.mSwitchLatency = 0.25;
 		s.mController = c;
-		c.mDifferentials.clear();
+		c.mDifferentials.clear(); if (spec.moto) this.bike(c);
+		this.front = spec.moto ? 1 : 2;		// Number of front wheels
 		for (const [i, z] of [[0, spec.axle[0]], [1, spec.axle[1]]])
 		{
-			for (const side of [1, -1])
+			for (const side of spec.moto ? [0] : [1, -1])
 			{
 				const k = new J.WheelSettingsWV();
 				k.mPosition = V(side * spec.track / 2, spec.wheelY, z);
-				k.mRadius = spec.radius; k.mWidth = 0.28;
-				k.mSuspensionMinLength = 0.08; k.mSuspensionMaxLength = spec.travel;
+				k.mRadius = spec.radius; k.mWidth = spec.moto ? 0.1 : 0.28;
+				k.mSuspensionMinLength = spec.moto ? 0.2 : 0.08; k.mSuspensionMaxLength = spec.travel;
 				k.mSuspensionSpring.mFrequency = spec.spring; k.mSuspensionSpring.mDamping = 0.6;
-				k.mMaxSteerAngle = i === 0 ? 0.6 : 0;
-				k.mMaxHandBrakeTorque = i === 0 ? 0 : 5000;
-				k.mMaxBrakeTorque = 2600;
+				k.mMaxSteerAngle = i === 0 ? spec.moto ? 0.5 : 0.6 : 0;
+				k.mMaxHandBrakeTorque = i === 0 ? 0 : spec.moto ? 600 : 5000;
+				k.mMaxBrakeTorque = spec.moto ? i === 0 ? 620 : 420 : 2600;
+				if (spec.moto && i === 0) { const t = Math.tan(spec.caster), d = new J.Vec3(0, -Math.cos(spec.caster), Math.sin(spec.caster)); k.mPosition = V(0, spec.wheelY, z - 0.36 * t); k.mSuspensionDirection = d; k.mSteeringAxis = V(0, Math.cos(spec.caster), -Math.sin(spec.caster)); J.destroy(d); }
 				k.AddRef(); wheelSettings.push(k); s.mWheels.push_back(k);
 			}
+			if (spec.moto) continue;
 			const d = new J.VehicleDifferentialSettings();
 			d.mLeftWheel = i * 2; d.mRightWheel = i * 2 + 1; d.mEngineTorqueRatio = i === 0 ? 1 - spec.rear : spec.rear;
 			c.mDifferentials.push_back(d);
@@ -160,10 +164,16 @@ export class Vehicle extends Tracked
 		system.AddStepListener(new J.VehicleConstraintStepListener(constraint));
 		this.controller = J.castObject(constraint.GetController(), J.WheeledVehicleController);
 		this.engine = this.controller.GetEngine();
-		this.wheels = [0, 1, 2, 3].map(i => constraint.GetWheel(i));
+		this.wheels = wheelSettings.map((_, i) => constraint.GetWheel(i));
 		this.wheelState = this.wheels.map(() => ({ steer: 0, spin: 0, y: 0, contact: false, p: [0, 0, 0], speed: 0 }));
-		this.spec = spec; this.steer = 0; this.wheelSettings = wheelSettings; this.surface = [-1, -1, -1, -1];
+		this.spec = spec; this.steer = 0; this.wheelSettings = wheelSettings; this.surface = wheelSettings.map(() => -1);
 		J.destroy(s);
+	}
+	// Chain drive to the rear wheel
+	bike(c)
+	{
+		const t = c.mTransmission, d = new J.VehicleDifferentialSettings(); t.mShiftDownRPM = 2600; t.mShiftUpRPM = 7000; t.mGearRatios.clear(); for (const r of [2.27, 1.63, 1.3, 1.09, 0.96]) t.mGearRatios.push_back(r); t.mReverseGearRatios.clear(); t.mReverseGearRatios.push_back(-4);
+		c.mMaxLeanAngle = 0.85; d.mLeftWheel = -1; d.mRightWheel = 1; d.mDifferentialRatio = 4.8; c.mDifferentials.push_back(d);
 	}
 	forwardSpeed()
 	{
@@ -182,15 +192,23 @@ export class Vehicle extends Tracked
 	// Air drag, downforce and the resistance of soft ground
 	resist(dt)
 	{
-		const [x, y, z] = this.velocity(), s = Math.hypot(x, y, z), soft = this.wheelState.reduce((a, w, i) => a + (w.contact ? [0, 0, 0.05, 0.16][Math.max(0, this.surface[i])] : 0), 0) / 4, k = this.spec.drag * s + soft * this.spec.mass;
+		const [x, y, z] = this.velocity(), s = Math.hypot(x, y, z), soft = this.wheelState.reduce((a, w, i) => a + (w.contact ? [0, 0, 0.05, 0.16][Math.max(0, this.surface[i])] : 0), 0) / this.wheels.length, k = this.spec.drag * s + soft * this.spec.mass;
 		if (s > 0.5) this.force(-x * k, -y * k - (this.grounded() ? this.spec.down * s * s : 0), -z * k);
 	}
 	setTuning(torque) { this.engine.mMaxTorque = this.spec.torque * torque; }
+	// Riders catch a bike with their legs and their weight: it does not stay down after a knock
+	balance(lean, speed)
+	{
+		const [x, y, z, w] = this.q, fx = 2 * (x * z + w * y), fy = 2 * (y * z - w * x), fz = 1 - 2 * (x * x + y * y), rx = 1 - 2 * (y * y + z * z), ry = lean, rz = 2 * (x * z - w * y), a = this.body.GetAngularVelocity(), ax = a.GetX(), ay = a.GetY(), az = a.GetZ();
+		const room = Math.min(0.74, Math.max(0, Math.abs(speed) - 2) * 0.12), roll = lean - Math.max(-room, Math.min(room, lean)), pitch = fy - Math.max(-0.42, Math.min(0.42, fy));
+		if (Math.abs(roll) > 0.01) { const t = -9000 * roll - 500 * (ax * fx + ay * fy + az * fz); this.body.AddTorque(V(fx * t, fy * t, fz * t)); }
+		if (Math.abs(pitch) > 0.01) { const t = 14000 * pitch - 700 * (ax * rx + ay * ry + az * rz); this.body.AddTorque(V(rx * t, ry * t, rz * t)); }
+	}
 	// throttle: -1..1, steer: -1 (left) .. 1 (right)
 	drive(throttle, steer, handbrake, dt)
 	{
 		const speed = this.forwardSpeed();
-		const limit = 1 / (1 + Math.max(0, Math.abs(speed) - 6) * 0.1);
+		const limit = this.spec.moto ? Math.min(1, Math.atan((13 + 8 * Math.min(1, Math.max(0, 2 - Math.abs(speed) / 11))) / Math.max(1, speed * speed)) / 0.5) : 1 / (1 + Math.max(0, Math.abs(speed) - 6) * 0.1);		// A bike may not turn harder than it can lean
 		const target = steer * limit;
 		this.steer += Math.max(-4 * dt, Math.min(4 * dt, target - this.steer));
 		let forward = throttle, brake = 0;
@@ -198,6 +216,7 @@ export class Vehicle extends Tracked
 		else if (throttle > 0 && speed < -1.5) { forward = 0; brake = throttle; }
 		else if (throttle === 0) brake = Math.abs(speed) < 1.2 ? 0.6 : 0.04;
 		if (forward > 0 && speed > this.spec.top) forward = 0;
+		if (this.spec.moto) { const lean = 2 * (this.q[0] * this.q[1] + this.q[2] * this.q[3]); if (brake > 0.1) brake *= (1 - Math.abs(lean)) ** 2; const nose = 2 * (this.q[1] * this.q[2] - this.q[3] * this.q[0]), [front, rear] = this.wheelState; if (rear.contact && !front.contact && nose > 0.3) forward = 0; if (front.contact && !rear.contact && nose < -0.25) brake *= 0.2; this.balance(lean, speed); }
 		if (throttle || Math.abs(steer) > 0.05 || Math.abs(speed) > 0.5) bodies.ActivateBody(this.id);
 		this.controller.SetDriverInput(forward, this.steer, brake, handbrake ? 1 : 0);
 	}
@@ -207,7 +226,7 @@ export class Vehicle extends Tracked
 		this.wheels.forEach((w, i) =>
 		{
 			const s = this.wheelState[i];
-			s.steer = w.GetSteerAngle(); s.spin = w.GetRotationAngle(); s.y = this.spec.wheelY - w.GetSuspensionLength(); s.contact = w.HasContact();
+			s.steer = w.GetSteerAngle(); s.spin = w.GetRotationAngle(); s.y = this.spec.wheelY - w.GetSuspensionLength() * (this.spec.caster && i === 0 ? Math.cos(this.spec.caster) : 1); s.contact = w.HasContact();
 			if (detail && s.contact) { const p = w.GetContactPosition(); s.p[0] = p.GetX(); s.p[1] = p.GetY(); s.p[2] = p.GetZ(); s.speed = w.GetAngularVelocity() * this.spec.radius; }
 		});
 	}

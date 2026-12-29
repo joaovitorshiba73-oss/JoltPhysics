@@ -280,7 +280,7 @@ export function generate()
 	spots.forEach(([x, z]) => kites.push({ x, z, y: heightAt(x, z) + 1.7 }));
 
 	spawns.push(
-		{ type: 'jipe', x: TOWN.x + 6, z: 628, r: Math.PI / 2 }, { type: 'besouro', x: GARAGE.x + 16, z: gz[2] + 7, r: Math.PI / 2 },
+		{ type: 'jipe', x: TOWN.x + 6, z: 628, r: Math.PI / 2 }, { type: 'moto', x: TOWN.x - 5, z: 637, r: -Math.PI / 2 }, { type: 'moto', x: AIRFIELD.x + 8, z: AIRFIELD.z - 142, r: 0 }, { type: 'besouro', x: GARAGE.x + 16, z: gz[2] + 7, r: Math.PI / 2 },
 		{ type: 'picape', x: gx[3] + 7, z: gz[1] + 25, r: 0 }, { type: 'raio', x: gx[4] - 20, z: gz[4] + 7, r: -Math.PI / 2 },
 		{ type: 'raio', x: AIRFIELD.x + 4, z: AIRFIELD.z - 150, r: 0 }, { type: 'jipe', x: VILLAGE.x + 14, z: VILLAGE.z + 6, r: 0.4 },
 		{ type: 'picape', x: LIGHTHOUSE.x - 17, z: LIGHTHOUSE.z + 6, r: 1.2 }, { type: 'besouro', x: -60, z: -602, r: 1.6 });

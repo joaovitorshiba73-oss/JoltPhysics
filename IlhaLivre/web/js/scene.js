@@ -8,8 +8,8 @@ import { mirror, pbr } from './materials.js';
 
 const { N, CELL, HALF, heights, clamp, lerp, smooth, heightAt } = W;
 export const scene = new T.Scene();
-export const uniforms = { uTime: { value: 0 }, uNoise: { value: null }, uRoad: { value: null }, uHeight: { value: null }, uSun: { value: new T.Vector3(0, 1, 0) }, uSunColor: { value: new T.Color() }, uTop: { value: new T.Color() }, uHorizon: { value: new T.Color() }, uNight: { value: 0 }, uDetail: { value: null }, uAoWorld: { value: null }, uAoTown: { value: null } };
-export const sun = new T.DirectionalLight(0xffffff, 3), hemi = new T.HemisphereLight(0xbfe3ff, 0x8a7a55, 1.2);
+export const uniforms = { uTime: { value: 0 }, uNoise: { value: null }, uRoad: { value: null }, uHeight: { value: null }, uSun: { value: new T.Vector3(0, 1, 0) }, uSunColor: { value: new T.Color() }, uTop: { value: new T.Color() }, uHorizon: { value: new T.Color() }, uNight: { value: 0 }, uDetail: { value: null }, uAoWorld: { value: null }, uAoTown: { value: null }, uPlanar: { value: null }, uPlanarSoft: { value: null }, uPlanarM: { value: new T.Matrix4() }, uPlane: { value: new T.Vector4(0, 1, 0, 0) }, uPlanarOn: { value: 0 }, uLights: { value: 0 }, uSpots: { value: Array.from({ length: 4 }, () => new T.Vector4(0, -999, 0, 1)) }, uSpotColors: { value: Array.from({ length: 4 }, () => new T.Color(0, 0, 0)) }, uEnvB: mirror.uEnvB };
+export const sun = new T.DirectionalLight(0xffffff, 3);		// All other light comes from the sky itself, see updateEnv
 // Soft shadow edges from a tent filter over 3 x 3 texels. It is tied to the texels of the map instead of to noise on the screen, so edges do not sparkle in motion.
 // Shadows fade out towards the border of the map.
 {
@@ -23,7 +23,7 @@ export const sun = new T.DirectionalLight(0xffffff, 3), hemi = new T.HemisphereL
 }
 
 const chunks = [], treeCells = [], spinning = [];
-let sky, water, beam, glow, pools, grass, groundMat, posts, bulbs, envScene, pmrem, envRT, envHour = -9, skyPlain;
+let sky, water, beam, glow, grass, noise, groundMat, posts, bulbs, envScene, pmrem, envRT, envHour = -9, skyPlain;
 
 function dataTexture(data, size, format, type, mip, wrap)
 {
@@ -38,7 +38,7 @@ function textures()
 	// Tiling noise in four channels
 	const s = 256, d = new Uint8Array(s * s * 4), R = W.rng(5), lattice = f => { const g = Float32Array.from({ length: f * f }, R); return (x, y) => { x *= f / s; y *= f / s; const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v), G = (p, q) => g[(q % f) * f + p % f]; return lerp(lerp(G(i, j), G(i + 1, j), a), lerp(G(i, j + 1), G(i + 1, j + 1), a), b); }; };
 	for (let c = 0; c < 4; ++c) { const L = [8, 16, 32, 64, 128].map(lattice); for (let y = 0; y < s; ++y) for (let x = 0; x < s; ++x) { let v = 0, a = 0.5; for (const l of L) { v += a * l(x, y); a *= 0.55; } d[(y * s + x) * 4 + c] = clamp((v / 1.06 - 0.5) * 1.6 + 0.5, 0, 1) * 255; } }
-	uniforms.uNoise.value = dataTexture(d, s, T.RGBAFormat, T.UnsignedByteType, true, true);
+	noise = d; uniforms.uNoise.value = dataTexture(d, s, T.RGBAFormat, T.UnsignedByteType, true, true);
 	uniforms.uRoad.value = dataTexture(W.roadTex, W.ROAD_TEX, T.RGBAFormat, T.UnsignedByteType, true, false);
 	const h = new Uint8Array(N * N); for (let i = 0; i < h.length; ++i) h[i] = clamp((heights[i] + 16) / 24, 0, 1) * 255;
 	const ht = dataTexture(h, N, T.RedFormat, T.UnsignedByteType, false, false); ht.unpackAlignment = 1; uniforms.uHeight.value = ht;
@@ -55,6 +55,7 @@ function terrain()
 		s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 			precision highp sampler2DArray;
 			varying vec3 vW; varying vec3 vN; uniform sampler2D uNoise, uRoad, uAoWorld, uAoTown; uniform sampler2DArray uDetail;
+			uniform sampler2D uPlanar, uPlanarSoft; uniform samplerCube uEnvB; uniform mat4 uPlanarM; uniform vec4 uPlane, uSpots[4]; uniform vec3 uSpotColors[4]; uniform float uPlanarOn, uLights, uTime; float gWet, gPuddle, gLamp;
 			float gHeight, gNear, gOcc, gRough;
 			vec3 C(float r, float g, float b) { return pow(vec3(r, g, b) / 255.0, vec3(2.2)); }
 			vec4 D(float layer, vec2 uv, float far) { vec4 a = texture(uDetail, vec3(uv, layer)), b = texture(uDetail, vec3(uv.yx * 0.19 + 0.37, layer)); return mix(a, b, 0.25 + 0.5 * far); }
@@ -98,12 +99,30 @@ function terrain()
 			gRough = mix(gRough, 0.84 + (n1.b - 0.5) * 0.24 + (dA.a - 0.5) * 0.2 - polish * 0.2 * road - oldPatch * 0.18 - max(edge * 0.8, mid) * wear * 0.2 * road, max(road, run)); gRough = clamp(gRough, 0.15, 1.0);
 			vec2 at = (vW.xz - vec2(${W.TOWN.x.toFixed(1)}, ${W.TOWN.z.toFixed(1)})) / ${X.AO_TOWN.toFixed(1)} + 0.5; float inT = step(0.0, min(at.x, at.y)) * step(max(at.x, at.y), 1.0);
 			gOcc = mix(texture2D(uAoWorld, (vW.xz + ${HALF.toFixed(1)}) / ${(2 * HALF).toFixed(1)}).r, texture2D(uAoTown, at).r, inT) * mix(1.0, 0.7 + 0.45 * dG.a, mg * (1.0 - max(max(road, run), pave)) * (1.0 - far));
+			// Rain is still drying: the asphalt is damp all over and water stands in the hollows. The noise is shared with puddleAt().
+			gWet = max(road, run) * smoothstep(0.9, 0.97, up); float hollow = texture2D(uNoise, vW.xz / 23.0).a * 0.62 + texture2D(uNoise, vW.xz / 7.0).a * 0.38;
+			hollow += (dA.a - 0.5) * 0.035 * (1.0 - far) + polish * 0.018 + smoothstep(3.6, 4.7, d) * 0.03 * road; gPuddle = smoothstep(0.575, 0.592 + 0.02 * far, hollow) * gWet * smoothstep(0.975, 0.99, up);
+			col *= mix(1.0, mix(0.5, 0.36, gPuddle), gWet); gRough = mix(gRough, mix(max(0.46, gRough - 0.3), 0.12, gPuddle), gWet); gHeight = mix(gHeight * mix(1.0, 0.55, gWet), 0.0, gPuddle);		// Water levels the grain
+			gLamp = inT * texture2D(uAoTown, at).g;
 			diffuseColor.rgb = col;`)
 			.replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;')
 			.replace('#include <normal_fragment_maps>', `
 			vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float dt0 = dot(sx, r1);
 			vec2 dh = clamp(vec2(dFdx(gHeight), dFdy(gHeight)), -0.05, 0.05) * gNear; vec3 sg = (dh.x * r1 + dh.y * r2) * sign(dt0) / max(abs(dt0), 1e-9); normal = normalize(normal - sg * min(1.0, 0.55 / max(length(sg), 1e-5)));`)
-			.replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= gOcc; reflectedLight.directDiffuse *= mix(1.0, gOcc, 0.35); reflectedLight.indirectSpecular *= gOcc;');
+			.replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse *= gOcc; reflectedLight.directDiffuse *= mix(1.0, gOcc, 0.35); reflectedLight.indirectSpecular *= gOcc;
+			// Street lamps, tail lights and the like brighten the ground around them
+			vec3 near = vec3(1.0, 0.72, 0.4) * gLamp * gLamp * 5.0 * uLights; for (int i = 0; i < 4; ++i) { vec3 o = uSpots[i].xyz - vW; near += uSpotColors[i] * max(o.y, 0.0) / (sqrt(dot(o, o)) * (0.25 + dot(o, o))) * smoothstep(uSpots[i].w, 0.0, length(o)); }
+			reflectedLight.directDiffuse += near * diffuseColor.rgb;
+			if (gWet > 0.01) {
+				vec3 up = normalize(uPlane.xyz), toCam = normalize(cameraPosition - vW), rip = vec3(texture2D(uNoise, vW.xz / 1.7 + uTime * 0.03).rg - texture2D(uNoise, vW.zx / 2.3 - uTime * 0.025).rg, 0.0);
+				float off = dot(uPlane, vec4(vW, 1.0)), fres = 0.02 + 0.98 * pow(1.0 - saturate(dot(up, toCam)), 5.0); vec4 q = uPlanarM * vec4(vW - uPlane.xyz * off, 1.0); vec2 m = q.xy / q.w;
+				float ok = uPlanarOn * (1.0 - smoothstep(0.25, 1.1, abs(off))) * step(0.0, q.w) * smoothstep(0.0, 0.006, min(min(m.x, m.y), min(1.0 - m.x, 1.0 - m.y))); m = clamp(m, 0.002, 0.998);
+				vec3 mir = reflect(-toCam, normalize(up + rip.xzy * 0.03)); mir.y = abs(mir.y); vec3 cube = min(textureLod(uEnvB, mir, 1.5).rgb, vec3(6.0));
+				vec2 grit = (vec2(dA.a, dA.r) - 0.5) * 0.05 * gNear;
+				vec3 sharp = mix(cube, texture2D(uPlanar, m + rip.xy * 0.007).rgb, ok), soft = mix(min(textureLod(uEnvB, mir, 4.0).rgb, vec3(2.0)), texture2D(uPlanarSoft, m + grit).rgb, ok);
+				vec3 damp = soft * (0.05 + 0.5 * fres) * (0.55 + 0.5 * dA.a);
+				reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, mix(damp, sharp * min(1.0, fres * 1.25 + 0.03), gPuddle), gWet); reflectedLight.directSpecular *= mix(1.0, 0.12, gPuddle);
+			}`);
 	};
 	const Q = 32, S = Q + 1, count = Math.ceil((N - 1) / Q);
 	const makeIndex = step =>
@@ -141,7 +160,9 @@ function terrain()
 }
 
 const skyChunk = `uniform vec3 uTop, uHorizon, uSun, uSunColor; uniform float uNight, uTime; uniform sampler2D uNoise;
-	vec3 skyColor(vec3 d) { float h = max(d.y, 0.0); vec3 c = mix(uHorizon, uTop, 1.0 - pow(1.0 - h, 3.2)); float s = max(dot(d, uSun), 0.0); return c + uSunColor * (pow(s, 6.0) * 0.1 + pow(s, 90.0) * 0.3); }`;
+	vec3 skyColor(vec3 d) { float h = max(d.y, 0.0); float s = max(dot(d, uSun), 0.0), low = smoothstep(0.42, 0.16, uSun.y) * (1.0 - uNight * 0.7), side = 0.5 + 0.5 * dot(normalize(d.xz + 1e-4), normalize(uSun.xz));
+		vec3 rim = mix(uHorizon, uHorizon * vec3(0.72, 0.68, 0.86), low * (1.0 - side)), c = mix(rim, uTop, 1.0 - pow(1.0 - h, mix(3.2, 4.2, low)));		// Away from a low sun the horizon cools down to mauve
+		return c + uSunColor * (pow(s, 5.0) * mix(0.1, 0.13, low) + pow(s, 70.0) * mix(0.3, 0.6, low)); }`;
 
 function skyAndSea()
 {
@@ -151,13 +172,14 @@ function skyAndSea()
 		fragmentShader: `varying vec3 vD; ${skyChunk}
 			void main() {
 				vec3 d = normalize(vD), c = skyColor(d);
-				c += uSunColor * smoothstep(0.9994, 0.9997, dot(d, uSun)) * 6.0;
+				c += uSunColor * smoothstep(0.99945, 0.99965, dot(d, uSun)) * 90.0;		// Far brighter than white, bloom turns it into a light source
 				float moon = smoothstep(0.9993, 0.9996, dot(d, normalize(vec3(-uSun.x, max(-uSun.y, 0.25), -uSun.z)))); c += vec3(0.9, 0.95, 1.0) * moon * uNight;
 				if (d.y > 0.02) {
 					vec2 p = d.xz / (d.y + 0.12);
 					float n = texture2D(uNoise, p * 0.09 + uTime * 0.0006).r * 0.65 + texture2D(uNoise, p * 0.31 - uTime * 0.0009).g * 0.35;
 					float a = smoothstep(0.53, 0.75, n) * smoothstep(0.02, 0.2, d.y);
-					c = mix(c, mix(uHorizon * 1.05 + uSunColor * 0.12, uTop * 0.7, uNight), a * 0.8);
+					float low = smoothstep(0.42, 0.16, uSun.y); vec3 cloud = mix(uHorizon * 1.05 + uSunColor * 0.12, uTop * 0.7, uNight); cloud = mix(cloud, mix(uHorizon * vec3(1.0, 0.62, 0.72), uTop * 1.15, smoothstep(0.45, 0.8, n)) + uSunColor * 0.25 * pow(max(dot(d, uSun), 0.0), 8.0), low * (1.0 - uNight));
+					c = mix(c, cloud, a * 0.8 * (1.0 - 0.6 * smoothstep(0.9985, 0.9996, dot(d, uSun))));
 					float st = step(0.9965, fract(sin(dot(floor(d * 210.0), vec3(12.99, 78.23, 37.7))) * 43758.5)); c += st * uNight * (1.0 - a) * 0.8;
 				}
 				gl_FragColor = vec4(c, 1.0);
@@ -190,7 +212,7 @@ function skyAndSea()
 				#include <colorspace_fragment>
 			}` }));
 	water.renderOrder = 1; scene.add(water);
-	const em = sky.material.clone(); em.uniforms = uniforms; em.fragmentShader = em.fragmentShader.replace('gl_FragColor = vec4(c, 1.0);', 'if (vD.y < 0.0) c = mix(uHorizon, uHorizon * vec3(0.32, 0.34, 0.26), smoothstep(0.0, 0.12, -d.y)); gl_FragColor = vec4(min(c, vec3(8.0)), 1.0);');
+	const em = sky.material.clone(); em.uniforms = uniforms; em.fragmentShader = em.fragmentShader.replace('gl_FragColor = vec4(c, 1.0);', 'if (vD.y < 0.0) c = mix(uHorizon, uHorizon * vec3(0.32, 0.34, 0.26), smoothstep(0.0, 0.12, -d.y)); gl_FragColor = vec4(min(c, vec3(8.0)), 1.0);');		// The directional light already stands for the disc
 	skyPlain = em; envScene = new T.Scene(); const es = new T.Mesh(new T.SphereGeometry(50, 32, 20), em); envScene.add(es);
 }
 
@@ -204,9 +226,7 @@ function town()
 	posts.castShadow = true; scene.add(posts, bulbs);
 	const gg = new T.BufferGeometry(); gg.setAttribute('position', new T.Float32BufferAttribute(gp, 3));
 	const spot = new T.CanvasTexture(X.canvas(64, 64, g => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,225,160,1)'); r.addColorStop(0.25, 'rgba(255,200,110,.4)'); r.addColorStop(1, 'rgba(255,180,80,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }));
-	glow = new T.Points(gg, new T.PointsMaterial({ map: spot, size: 7, transparent: true, blending: T.AdditiveBlending, depthWrite: false, fog: false })); scene.add(glow);
-	pools = new T.InstancedMesh(new T.PlaneGeometry(17, 17).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: spot, transparent: true, blending: T.AdditiveBlending, depthWrite: false }), W.lamps.length);
-	W.lamps.forEach((l, i) => pools.setMatrixAt(i, M.at(gp[i * 3], W.PAVE_Y + 0.05, gp[i * 3 + 2]))); pools.renderOrder = 1; scene.add(pools);
+	glow = new T.Points(gg, new T.PointsMaterial({ map: spot, size: 4.5, transparent: true, blending: T.AdditiveBlending, depthWrite: false, fog: false })); scene.add(glow); lampSpots = W.lamps.map((l, i) => [gp[i * 3], gp[i * 3 + 2]]); X.lampLight(uniforms.uAoTown.value, lampSpots);
 
 	for (const r of W.ramps)
 	{
@@ -277,12 +297,12 @@ function vegetation()
 	grass = new T.InstancedMesh(gg, wind(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), 'grass'), 2600); grass.frustumCulled = false; grass.receiveShadow = true; scene.add(grass);
 }
 
-let lampParts;
+let lampParts, lampSpots;
 // Takes a street lamp out of the instanced set and returns a loose copy with its origin in the middle of the pole
 export function breakLamp(i)
 {
-	const m = new T.Matrix4(), hide = new T.Matrix4().makeScale(0, 0, 0), g = new T.Group(); posts.getMatrixAt(i, m); for (const o of [posts, bulbs, pools]) { o.setMatrixAt(i, hide); o.instanceMatrix.needsUpdate = true; }
-	glow.geometry.attributes.position.setY(i, -500); glow.geometry.attributes.position.needsUpdate = true;
+	const m = new T.Matrix4(), hide = new T.Matrix4().makeScale(0, 0, 0), g = new T.Group(); posts.getMatrixAt(i, m); for (const o of [posts, bulbs]) { o.setMatrixAt(i, hide); o.instanceMatrix.needsUpdate = true; }
+	glow.geometry.attributes.position.setY(i, -500); glow.geometry.attributes.position.needsUpdate = true; lampSpots[i] = null; X.lampLight(uniforms.uAoTown.value, lampSpots);
 	const q = new T.Quaternion(), p = new T.Vector3(); m.decompose(p, q, new T.Vector3()); const a = M.mesh(lampParts[0]), b = M.mesh(lampParts[1], M.propMat, false); a.position.y = b.position.y = -2.7; g.add(a, b); scene.add(g);
 	return { mesh: g, pos: [p.x, p.y + 2.72, p.z], quat: q.toArray() };
 }
@@ -306,10 +326,11 @@ function updateGrass(x, z, on)
 }
 
 const C = h => new T.Color(h);
-const PAL = [	// sun elevation, zenith, horizon, sun colour, sun power, ambient power
-	[-0.25, C(0x07142b), C(0x1b3350), C(0x9db8ff), 1.3, 2.2], [-0.06, C(0x1f3560), C(0xb5665a), C(0xff9a62), 0.9, 2.0],
-	[0.1, C(0x3f7fb8), C(0xffc08a), C(0xffb070), 2.4, 1.9], [0.35, C(0x2f86d0), C(0xbfe2f0), C(0xfff0d2), 3.0, 2.2], [1, C(0x1f78cf), C(0xbde6f5), C(0xfff6e4), 3.2, 2.3]];
-export const env = { hour: 9, night: 0 };
+const PAL = [	// sun elevation, zenith, horizon, sun colour, sun power, strength of the light from the sky
+	[-0.25, C(0x07142b), C(0x1b3350), C(0x9db8ff), 1.3, 7], [-0.06, C(0x2a2c62), C(0xb0584e), C(0xff8a55), 0.9, 1.9],
+	[0.05, C(0x645799), C(0xff7a3a), C(0xff8a42), 2.6, 0.95], [0.17, C(0x8a7fba), C(0xff9348), C(0xffa055), 3.6, 0.95], [0.42, C(0x3f86cc), C(0xe6dfd0), C(0xffe6bd), 3.3, 1.25], [1, C(0x1f78cf), C(0xbde6f5), C(0xfff6e4), 3.2, 1.5]];
+export const SUNSET = 17.35;		// Hour with the sun just above the palms
+export const env = { hour: 9, night: 0, lights: 0 };
 const moonDir = new T.Vector3(), lightDir = new T.Vector3(), snap = new T.Vector3(), lookM = new T.Matrix4(), inv = new T.Matrix4(), zero = new T.Vector3(), upV = new T.Vector3(0, 1, 0);
 
 export function setTime(hour)
@@ -321,19 +342,19 @@ export function setTime(hour)
 	u.uTop.value.lerpColors(A[1], B[1], t); u.uHorizon.value.lerpColors(A[2], B[2], t); u.uSunColor.value.lerpColors(A[3], B[3], t).multiplyScalar(smooth(-0.2, 0.05, y));
 	env.night = u.uNight.value = 1 - smooth(-0.12, 0.12, y);
 	sun.color.lerpColors(A[3], B[3], t); sun.intensity = lerp(A[4], B[4], t) * (0.12 + 0.88 * smooth(0, 0.07, Math.abs(y + 0.03)));
-	lightDir.copy(y > -0.03 ? d : moonDir.set(-d.x, Math.max(0.35, -d.y), -d.z)); lightDir.y = Math.max(lightDir.y, 0.16); lightDir.normalize();
-	hemi.intensity = lerp(A[5], B[5], t) * 0.82; hemi.color.copy(u.uTop.value).lerp(u.uHorizon.value, 0.5).lerp(C(0xffffff), 0.35); hemi.groundColor.copy(u.uHorizon.value).multiply(C(0xcdbfa0));
+	lightDir.copy(y > -0.03 ? d : moonDir.set(-d.x, Math.max(0.35, -d.y), -d.z)); lightDir.y = Math.max(lightDir.y, 0.1); lightDir.normalize();
+	scene.environmentIntensity = lerp(A[5], B[5], t); env.lights = u.uLights.value = 1 - smooth(0.2, 0.36, y);		// Lamps go on before the sun is down
 	scene.fog.color.copy(u.uHorizon.value);
-	Town.facadeMats.forEach(m => m.emissiveIntensity = env.night * 1.5); M.lampMat.emissiveIntensity = env.night * 5; glow.material.opacity = env.night; glow.visible = pools.visible = env.night > 0.02; pools.material.opacity = env.night * 0.55;
-	M.headMat.emissiveIntensity = 0.15 + env.night * 5; M.tailMat.emissiveIntensity = 0.15 + env.night;
+	const L = env.lights; Town.facadeMats.forEach(m => m.emissiveIntensity = L * 2.1); Town.signMats.forEach(m => m.emissiveIntensity = 0.2 + L * 1.5); M.lampMat.emissiveIntensity = L * 9; M.bulbMat.emissiveIntensity = L * 5; glow.material.opacity = 0.12 * L + 0.2 * env.night; glow.visible = L > 0.02;
+	M.headMat.emissiveIntensity = 0.15 + L * 8; M.tailMat.emissiveIntensity = 0.15 + L * 3.5;
 	beam.children.forEach(m => m.material.opacity = env.night * 0.13); beam.visible = env.night > 0.02;
 }
 
-// Reflections of the sky, refreshed when the light has changed enough
+// Image based lighting: the visible sky, clouds included, lights the whole scene. Refreshed when it has changed enough.
 export function updateEnv(renderer)
 {
-	if (Math.abs(env.hour - envHour) < 0.35) return; envHour = env.hour; pmrem ??= new T.PMREMGenerator(renderer);
-	const old = envRT; envRT = pmrem.fromScene(envScene, 0, 0.1, 200); scene.environment = envRT.texture; scene.environmentIntensity = 0.42; old?.dispose();
+	if (Math.abs(env.hour - envHour) < 0.2) return; envHour = env.hour; pmrem ??= new T.PMREMGenerator(renderer);
+	const old = envRT; envRT = pmrem.fromScene(envScene, 0, 0.1, 200); scene.environment = envRT.texture; old?.dispose();
 }
 
 // Captures what surrounds the player into a small cube map, one side at a time, for smooth surfaces to reflect.
@@ -343,7 +364,7 @@ function shootFace(renderer, hidden)
 {
 	const target = cubes[1], tex = target.texture, i = shot.face, was = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate, seen = hidden.map(o => o.visible), mat = sky.material;
 	if (shot.sky) cubeCam.position.set(0, 0, 0); else { cubeCam.position.copy(shot.at); hidden.forEach(o => o.visible = false); sky.position.copy(shot.at); sky.scale.setScalar(0.2); sky.material = skyPlain; renderer.shadowMap.autoUpdate = false; }
-	cubeCam.updateMatrixWorld(); tex.generateMipmaps = i === 5; renderer.setRenderTarget(target, i); renderer.clear(); renderer.render(shot.sky ? envScene : scene, cubeCam.children[i]); tex.generateMipmaps = true;
+	const planar = uniforms.uPlanarOn.value; uniforms.uPlanarOn.value = 0; cubeCam.updateMatrixWorld(); tex.generateMipmaps = i === 5; renderer.setRenderTarget(target, i); renderer.clear(); renderer.render(shot.sky ? envScene : scene, cubeCam.children[i]); tex.generateMipmaps = true; uniforms.uPlanarOn.value = planar;
 	renderer.setRenderTarget(was); renderer.shadowMap.autoUpdate = auto; sky.scale.setScalar(1); sky.material = mat; if (!shot.sky) hidden.forEach((o, k) => o.visible = seen[k]);
 	if (++shot.face === 6) { shot.face = -1; cubes.reverse(); mirror.uEnvB.value = cubes[0].texture; mirror.uEnvMix.value = 0; }
 }
@@ -362,7 +383,16 @@ export function updateMirror(renderer, dt, focus, hidden)
 	if (first) { while (shot.face >= 0) shootFace(renderer, hidden); mirror.uEnvA.value = mirror.uEnvB.value; mirror.uEnvMix.value = 1; }
 	else if (++shot.tick % quality.mirrorEvery === 0) shootFace(renderer, hidden);
 }
-export const mirrorHidden = () => [grass, glow, beam];
+// Draws the sky dome closer in for a camera with a short reach. Returns the way back.
+export function skyFor(p, scale) { const at = sky.position.clone(); sky.position.copy(p); sky.scale.setScalar(scale); return () => { sky.position.copy(at); sky.scale.setScalar(1); }; }
+// How far a point on the road is inside a puddle, 0 to 1. The same noise as in the ground shader.
+export function puddleAt(x, z)
+{
+	const at = s => { const a = x / s * 256 - 0.5, b = z / s * 256 - 0.5, i = Math.floor(a), j = Math.floor(b), u = a - i, v = b - j, g = (p, q) => noise[(((j + q) & 255) * 256 + ((i + p) & 255)) * 4 + 3] / 255; return lerp(lerp(g(0, 0), g(1, 0), u), lerp(g(0, 1), g(1, 1), u), v); };
+	return smooth(0.565, 0.6, at(23) * 0.62 + at(7) * 0.38);
+}
+export const mirrorHidden = () => [grass, glow, beam, ...hiddenInMirror];
+export const hiddenInMirror = [];
 
 export const quality = { mirror: 6, mirrorEvery: 2, trees: 480, grass: true, lod: 1, shadow: 1024, range: 58 };
 let tick = 0;
@@ -402,6 +432,6 @@ export function build()
 {
 	scene.fog = new T.FogExp2(0xffffff, 0.0011);
 	sun.castShadow = true; const s = sun.shadow; s.mapSize.set(quality.shadow, quality.shadow); Object.assign(s.camera, { near: 1, far: 480 }); s.bias = -0.00035; s.normalBias = 0.06;
-	scene.add(sun, sun.target, hemi);
-	textures(); terrain(); skyAndSea(); town(); vegetation(); setTime(9);
+	scene.add(sun, sun.target);
+	textures(); terrain(); skyAndSea(); town(); vegetation(); setTime(SUNSET);
 }

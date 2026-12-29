@@ -7,6 +7,8 @@ import * as M from './models.js';
 import * as A from './audio.js';
 import * as Post from './post.js';
 import * as FX from './effects.js';
+import * as Mirror from './reflection.js';
+import * as Spray from './spray.js';
 import { SPECS } from './specs.js';
 import { input, initInput, poll, settings as look } from './input.js';
 
@@ -19,7 +21,7 @@ const frames = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 
 const buzz = ms => { try { navigator.vibrate?.(ms); } catch { /* not available */ } };
 
 // ---- Saved state ----------------------------------------------------------------------------
-const save = { money: 0, motor: 0, nitro: 0, colors: {}, kites: [], best: {}, seen: [], jump: 0, deliveries: 0, hour: 9, pos: null, last: 'jipe', gfx: 1, fps: 1, sens: 1, snd: true, radio: true };
+const save = { money: 0, motor: 0, nitro: 0, colors: {}, kites: [], best: {}, seen: [], jump: 0, deliveries: 0, hour: 9, pos: null, last: 'jipe', gfx: 1, fps: 1, clock: 0, sens: 1, snd: true, radio: true };
 function loadSave()
 {
 	try { Object.assign(save, JSON.parse(localStorage.getItem(KEY) ?? '{}')); } catch { /* storage may be blocked */ }
@@ -53,7 +55,7 @@ function populate()
 	for (const t of W.trees) P.addStatic(P.cylinderShape(2, 0.26), [t.x, t.y + 2, t.z]);
 	for (let a = 0; a < 4; ++a) for (let b = 0; b < 4; ++b) P.addStatic(P.boxShape(W.SLAB[0], 0.3, W.SLAB[1]), [W.TOWN.x + (a - 1.5) * 70, W.PAVE_Y - 0.3, W.TOWN.z + (b - 1.5) * 65], flat, { friction: 1 });
 	W.lamps.forEach(([x, z], i) => lamps.push({ x, z, i, body: P.addStatic(P.cylinderShape(2.7, 0.12), [x, W.PAVE_Y + 2.7, z]) }));
-	for (const [x, z] of W.poles) P.addStatic(P.cylinderShape(4.3, 0.17), [x, W.PAVE_Y + 4.3, z]);
+	for (const [x, z, h] of W.poles) P.addStatic(P.cylinderShape((h ?? 8.6) / 2, h ? 0.08 : 0.17), [x, W.PAVE_Y + (h ?? 8.6) / 2, z]);
 	for (const r of W.ramps) P.addStatic(P.boxShape(r.w / 2, 0.175, r.l / 2), r.pos, r.quat, { friction: 0.9 });
 	const L = W.LIGHTHOUSE; P.addStatic(P.cylinderShape(10, 2.5), [L.x, heightAt(L.x, L.z) + 10, L.z]);
 	for (const [x, z] of W.TURBINES) P.addStatic(P.cylinderShape(12, 0.9), [x, heightAt(x, z) + 12, z]);
@@ -219,7 +221,7 @@ function drawShop()
 function enter(v) { if (state.car) state.car.mesh.driver.visible = false; state.car = v; v.mesh.driver.visible = true; save.last = v.type; v.setTuning(torque()); hero.visible = false; document.body.classList.add('driving'); show('speed', true); show('nitro', save.nitro > 0); show('nitroBar', save.nitro > 0); cam.idle = 9; toast(SPECS[v.type].name, '', 1300); A.sfx.tap(); }
 function exit()
 {
-	const v = state.car; if (Math.abs(v.forwardSpeed()) > 6) { toast('Pare o carro para sair', '', 1200); return; }
+	const v = state.car; if (Math.abs(v.forwardSpeed()) > 6) { toast('Pare antes de sair', '', 1200); return; }
 	const [x, y, z, w] = v.q, rx = 1 - 2 * (y * y + z * z), rz = 2 * (x * z - w * y); let side = 1.9;
 	if (P.castRay(v.p[0], v.p[1] + 0.4, v.p[2], rx * 2.6, 0, rz * 2.6) < 1) side = -1.9;
 	const px = v.p[0] + rx * side, pz = v.p[2] + rz * side;
@@ -252,7 +254,7 @@ function simulate(dt)
 	if (v)
 	{
 		let gas = input.gas - input.brake; if (waiting || state.wet > 0) gas = 0;
-		for (let i = 0; i < 4; ++i) { const w = v.wheelState[i]; if (w.contact) v.setSurface(i, W.surfaceAt(w.p[0], w.p[2])); }
+		for (let i = 0; i < v.wheelState.length; ++i) { const w = v.wheelState[i]; if (w.contact) v.setSurface(i, W.surfaceAt(w.p[0], w.p[2])); }
 		v.resist(dt); hitLamps(v);
 		v.drive(gas, input.x, input.hand || waiting, dt);
 		const boost = input.nitro && save.nitro && state.nitro > 0 && !waiting && v.grounded();
@@ -267,7 +269,7 @@ function simulate(dt)
 		player.save(); player.step((s * input.y - c * input.x) * speed, (c * input.y + s * input.x) * speed, jump, dt);
 		const r = Math.hypot(player.p[0], player.p[2]); if (r > 985) player.setPosition([player.p[0] * 984 / r, player.p[1], player.p[2] * 984 / r]);
 	}
-	moveTraffic(dt);
+	moveTraffic(dt); trafficSpray(dt);
 	for (const p of props) if (p.b.p[1] < 0.6 && p.b.body.IsActive()) p.b.float(p.lift ?? 1.6, dt);
 	for (const o of vehicles) if (o.p[1] < 0.3 && o.body.IsActive()) o.float(0.92, dt);
 	P.step(dt);
@@ -277,9 +279,9 @@ function simulate(dt)
 		if (v.grounded()) { if (state.air > 0.9) landed(state.air); state.air = 0; } else state.air += dt;
 		const sp = Math.hypot(...v.velocity()), hit = lastSpeed - sp; if (hit > 3.5) { FX.burst(v.p[0], v.p[1], v.p[2], Math.min(14, hit * 1.5), [0.55, 0.5, 0.45], 2.5); state.shake = Math.min(0.5, hit * 0.035); A.sfx.hit(hit * 0.06); buzz(Math.min(80, hit * 8)); } lastSpeed = sp;
 		state.flip = v.upY() < 0.35 && sp < 2.5 ? (state.flip ?? 0) + dt : 0;
-		if (state.flip > 1.6) { placeCar(v, v.p[0], v.p[2]); state.flip = state.air = 0; toast('Carro desvirado', '', 1500); }
+		if (state.flip > 1.6) { placeCar(v, v.p[0], v.p[2]); state.flip = state.air = 0; toast(SPECS[v.type].moto ? 'Moto de pé' : 'Carro desvirado', '', 1500); }
 		if (v.p[1] < -0.35) { if (!state.wet) FX.burst(v.p[0], 0.2, v.p[2], 16, [0.9, 0.95, 1], 4, 0.6); state.wet = (state.wet || 0) + dt; } else state.wet = 0;
-		if (state.wet > 2.6) { state.wet = 0; placeCar(v, v.p[0], v.p[2]); toast('Carro resgatado do mar', '', 2000); state.air = 0; }
+		if (state.wet > 2.6) { state.wet = 0; placeCar(v, v.p[0], v.p[2]); toast(`${SPECS[v.type].moto ? 'Moto resgatada' : 'Carro resgatado'} do mar`, '', 2000); state.air = 0; }
 	}
 }
 // Street lamps snap off when a car hits them fast enough
@@ -289,7 +291,7 @@ function hitLamps(v)
 	for (const l of lamps)
 	{
 		if (!l.body) continue; const dx = l.x - v.p[0], dz = l.z - v.p[2], a = (dx * vx + dz * vz) / s, b = Math.abs(dx * vz - dz * vx) / s;
-		if (a < 0 || a > SPECS[v.type].box.l / 2 + 0.25 + s * STEP * 2 || b > 1.15) continue;
+		if (a < 0 || a > SPECS[v.type].box.l / 2 + 0.25 + s * STEP * 2 || b > (SPECS[v.type].moto ? 0.4 : 1.15)) continue;
 		P.removeStatic(l.body); l.body = null; const o = S.breakLamp(l.i), t = P.addDynamic(P.cylinderShape(2.7, 0.1), o.pos, o.quat, { mass: 70, friction: 0.6, angularDamping: 0.2 });
 		t.impulse(vx * 25, 90, vz * 25); props.push({ b: t, m: o.mesh, lift: 0.7 }); FX.burst(l.x, W.PAVE_Y + 0.4, l.z, 10, [1, 0.85, 0.5], 3, 0.15); A.sfx.hit(0.4);
 	}
@@ -301,15 +303,39 @@ function wheelEffects(v, dt)
 	const [vx, vy, vz] = v.velocity(), [x, y, z, w] = v.q, fx = 2 * (x * z + w * y), fz = 1 - 2 * (x * x + y * y), forward = v.forwardSpeed(), side = Math.abs(vx * fz - vz * fx), speed = Math.hypot(vx, vz); dustClock += dt; state.slip = 0;
 	v.wheelState.forEach((o, i) =>
 	{
-		const kind = v.surface[i], slip = o.contact ? Math.max(side - 1.6, Math.abs(o.speed - forward) - 2.2, input.hand && i > 1 ? speed - 2 : 0) : 0, hard = kind < 2; if (hard) state.slip = Math.max(state.slip, clamp(slip / 6, 0, 1));
+		const kind = v.surface[i], slip = o.contact ? Math.max(side - 1.6, Math.abs(o.speed - forward) - 2.2, input.hand && i >= v.front ? speed - 2 : 0) : 0, hard = kind < 2; if (hard) state.slip = Math.max(state.slip, clamp(slip / 6, 0, 1));
 		if (slip > 0.4 && speed > 1.5) FX.mark(i, o.p, [vz / speed, -vx / speed], Math.min(hard ? 0.6 : 0.4, slip * 0.14), hard ? [0.01, 0.01, 0.012] : [0.09, 0.06, 0.03]); else FX.mark(i, null);
-		if (dustClock > 0.035 && o.contact && (hard ? slip > 2 : speed > 5 || slip > 1.5)) FX.puff(o.p[0], o.p[1] + 0.15, o.p[2], vx * 0.18 + Math.random() - 0.5, 0.6 + Math.random() * 0.6, vz * 0.18 + Math.random() - 0.5, hard ? 0.4 : 0.5, hard ? 0.9 : 1.2, hard ? Math.min(0.32, slip * 0.05) : Math.min(0.34, 0.06 + speed * 0.012 + slip * 0.03), DUST[Math.max(0, kind)]);
+		if (dustClock > 0.035 && o.contact && (hard ? slip > 2 : speed > 5 || slip > 1.5)) FX.puff(o.p[0], o.p[1] + 0.15, o.p[2], vx * 0.18 + Math.random() - 0.5, 0.6 + Math.random() * 0.6, vz * 0.18 + Math.random() - 0.5, hard ? 0.4 : 0.5, hard ? 0.9 : 1.2, hard ? Math.min(0.1, slip * 0.02) : Math.min(0.34, 0.06 + speed * 0.012 + slip * 0.03), DUST[Math.max(0, kind)]);
 	});
 	if (dustClock > 0.035) dustClock = 0;
+	if ((sprayClock += dt) > 0.016) { sprayClock = 0; v.wheelState.forEach((o, i) => { if (o.contact && v.surface[i] === 0 && speed > 2.5) Spray.emit(o.p[0], o.p[1], o.p[2], vx, vz, clamp(speed / 14, 0.15, 1) * (i < v.front ? 0.5 : 1) * (0.5 + 0.5 * S.puddleAt(o.p[0], o.p[2]))); }); }
+}
+let sprayClock = 0, wakeClock = 0;
+// The same behind traffic close by, only weaker
+function trafficSpray(dt)
+{
+	if ((wakeClock += dt) < 0.05) return; wakeClock = 0; const me = focusPos();
+	for (const c of traffic)
+	{
+		if (c.x === undefined || c.crash > 0 || c.v < 3 || Math.hypot(c.x - me[0], c.z - me[2]) > 42) continue;
+		const [x, y, z, w] = c.b.q, hx = 2 * (x * z + w * y), hz = 1 - 2 * (x * x + y * y), s = SPECS[c.type];
+		for (const k of [-1, 1]) { const px = c.x + hx * s.axle[1] + hz * k * s.track / 2, pz = c.z + hz * s.axle[1] - hx * k * s.track / 2; Spray.emit(px, heightAt(px, pz), pz, hx * c.v, hz * c.v, 0.16 + 0.24 * S.puddleAt(px, pz)); }
+	}
+}
+// Red light from the tail lamps on the road: the player's vehicle first, then the closest traffic
+const tailAt = new T.Vector3();
+function lightSpots()
+{
+	const me = focusPos(), list = []; if (state.car) list.push([state.car.mesh, state.car.type]); for (const c of traffic.map(c => [c.m, c.type, Math.hypot((c.x ?? 1e4) - me[0], (c.z ?? 0) - me[2])]).sort((a, b) => a[2] - b[2])) if (c[2] < 60 && list.length < 4) list.push(c);
+	for (let i = 0; i < 4; ++i)
+	{
+		const o = list[i], p = S.uniforms.uSpots.value[i], c = S.uniforms.uSpotColors.value[i]; if (!o || !S.env.lights) { c.setRGB(0, 0, 0); p.set(0, -999, 0, 1); continue; }
+		const moto = SPECS[o[1]].moto, brake = i === 0 && state.car && input.brake > 0.1 ? 2 : 1; tailAt.set(0, moto ? 0.1 : 0.1, moto ? -1.02 : -SPECS[o[1]].box.l / 2 - 0.35).applyMatrix4(o[0].matrixWorld); p.set(tailAt.x, tailAt.y, tailAt.z, 7); c.setRGB(2.6, 0.16, 0.07).multiplyScalar(S.env.lights * brake);
+	}
 }
 function landed(t)
 {
-	const c = state.car; FX.burst(c.p[0], c.p[1] - 0.5, c.p[2], 12, DUST[Math.max(0, c.surface[2])], 2.5, 0.5); state.shake = 0.3;
+	const c = state.car; FX.burst(c.p[0], c.p[1] - 0.5, c.p[2], 12, DUST[Math.max(0, c.surface.at(-1))], 2.5, 0.5); state.shake = 0.3;
 	if (state.car.upY() < 0.5) return;
 	const pay = Math.round(t * 25), record = t > save.jump; if (record) save.jump = t; earn(pay);
 	toast(`Salto de ${t.toFixed(1).replace('.', ',')} s`, `${cash(pay)}${record ? ', seu recorde' : ''}`, 2000); A.sfx.check(); buzz(40);
@@ -367,7 +393,7 @@ function updateCamera(dt, t)
 	{
 		v.apply(tmp, t); focus.copy(tmp.position); const s = v.forwardSpeed();
 		if (cam.idle > 1.2 && v.upY() > 0.3) { const [x, y, z, w] = v.q, a = Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y)) + (s < -2 ? Math.PI : 0); let d = a - cam.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); cam.yaw += d * (1 - Math.exp(-dt * (Math.abs(s) > 1 ? 4 : 1.2))); cam.pitch += (0.2 - cam.pitch) * (1 - Math.exp(-dt * 2)); }
-		dist = 6.2 + Math.min(2.6, Math.abs(s) * 0.06); height = 1.15;
+		dist = (SPECS[v.type].moto ? 4.3 : 6.2) + Math.min(2.6, Math.abs(s) * 0.06); height = SPECS[v.type].moto ? 0.95 : 1.15;
 	}
 	else { focus.set(lerp(player.pp[0], player.p[0], t), lerp(player.pp[1], player.p[1], t), lerp(player.pp[2], player.p[2], t)); dist = 4.6; height = 1.55; if (cam.idle > 1.5 && input.y > 0.2) cam.yaw -= input.x * dt * 1.1; }
 	const cp = Math.cos(cam.pitch), dx = -Math.sin(cam.yaw) * cp, dy = Math.sin(cam.pitch), dz = -Math.cos(cam.yaw) * cp;
@@ -386,7 +412,7 @@ function present(dt, t)
 	{
 		const near = Math.hypot(v.p[0] - camera.position.x, v.p[2] - camera.position.z) < 500; v.mesh.visible = near; if (!near) continue;
 		v.apply(v.mesh, t); if (v !== state.car && !v.body.IsActive() && v.settled) continue; v.settled = v !== state.car && !v.body.IsActive(); if (v !== state.car) v.readWheels();
-		v.wheelState.forEach((w, i) => { const m = v.mesh.wheels[i]; m.position.y += (w.y - m.position.y) * Math.min(1, dt * 25); m.rotation.set(w.spin, w.steer, 0); });
+		v.wheelState.forEach((w, i) => { const m = v.mesh.wheels[i]; m.position.y += (w.y - m.position.y) * Math.min(1, dt * 25); m.rotation.set(w.spin, w.steer, 0); if (i === 0 && v.mesh.fork) v.mesh.fork.rotation.y = w.steer; }); if (v.mesh.stand) v.mesh.stand.visible = v !== state.car;
 	}
 	for (const c of traffic) { const near = Math.hypot((c.x ?? 0) - camera.position.x, (c.z ?? 0) - camera.position.z) < 450; c.m.visible = near; if (near) { c.b.apply(c.m, t); c.m.wheels.forEach(w => w.rotation.x = c.spin); } }
 	for (const p of props) p.b.apply(p.m, t);
@@ -399,7 +425,7 @@ function present(dt, t)
 		hero.position.copy(focus); if (s > 0.4) { const a = Math.atan2(player.v[0], player.v[2]) - hero.rotation.y; hero.rotation.y += Math.atan2(Math.sin(a), Math.cos(a)) * (1 - Math.exp(-dt * 12)); }
 		hero.pose(phase, s, !player.ground && !player.swimming && player.p[1] - heightAt(player.p[0], player.p[2]) > 0.4, player.swimming);
 	}
-	if (state.car) { headlight.intensity = S.env.night * 260; headlight.position.set(0, 0.5, 1.6).applyMatrix4(state.car.mesh.matrixWorld); headlight.target.position.set(0, -1.2, 22).applyMatrix4(state.car.mesh.matrixWorld); headlight.target.updateMatrixWorld(); } else headlight.intensity = 0;
+	if (state.car) { state.car.mesh.updateMatrixWorld(); headlight.intensity = S.env.night * 260 + (S.env.lights - S.env.night) * 90; headlight.position.set(0, SPECS[state.car.type].moto ? 0.35 : 0.5, SPECS[state.car.type].moto ? 0.75 : 1.6).applyMatrix4(state.car.mesh.matrixWorld); headlight.target.position.set(0, -1.2, 22).applyMatrix4(state.car.mesh.matrixWorld); headlight.target.updateMatrixWorld(); } else headlight.intensity = 0;
 }
 
 // ---- Maps -----------------------------------------------------------------------------------
@@ -450,19 +476,19 @@ function pause(on)
 	const rows = [['Dinheiro', cash(save.money)], ['Pipas encontradas', `${save.kites.length} de ${W.kites.length}`], ['Lugares descobertos', `${save.seen.length} de ${W.landmarks.length}`], ['Entregas feitas', save.deliveries], ['Maior salto', save.jump ? `${save.jump.toFixed(1).replace('.', ',')} s` : 'Nenhum ainda'], ...W.races.map(r => [r.name, save.best[r.id] ? time(save.best[r.id]) : 'Não corrida'])];
 	for (const [k, v] of rows) { const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = k; b.textContent = v; d.append(a, b); }
 }
-const GFX = [{ scale: 1, trees: 260, grass: false, lod: 1.8, shadow: 1024, range: 44, msaa: 0, mirror: 0, mirrorEvery: 1 }, { scale: 1.35, trees: 460, grass: true, lod: 1, shadow: 2048, range: 62, msaa: 2, mirror: 6, mirrorEvery: 2 }, { scale: 2, trees: 720, grass: true, lod: 0.7, shadow: 3072, range: 82, msaa: 4, mirror: 3, mirrorEvery: 1 }];
+const GFX = [{ scale: 1, trees: 260, grass: false, lod: 1.8, shadow: 1024, range: 44, msaa: 0, mirror: 0, mirrorEvery: 1, planar: 0, planarEvery: 1, beams: 0, steps: 0, spray: 0.5 }, { scale: 1.35, trees: 460, grass: true, lod: 1, shadow: 2048, range: 62, msaa: 2, mirror: 6, mirrorEvery: 2, planar: 0.4, planarEvery: 2, beams: 4, steps: 12, spray: 0.8 }, { scale: 2, trees: 720, grass: true, lod: 0.7, shadow: 3072, range: 82, msaa: 4, mirror: 3, mirrorEvery: 1, planar: 0.6, planarEvery: 1, beams: 3, steps: 20, spray: 1 }];
 let dynamic = 1;
 function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, GFX[save.gfx].scale) * dynamic); renderer.setSize(w, h, false); GFX[save.gfx].msaa ? Post.resize(renderer, GFX[save.gfx].msaa) : Post.dispose(); camera.aspect = w / h; camera.updateProjectionMatrix(); }
-function applyGfx() { const g = GFX[save.gfx]; Object.assign(S.quality, { trees: g.trees, grass: g.grass, lod: g.lod, range: g.range, mirror: g.mirror, mirrorEvery: g.mirrorEvery }); if (S.sun.shadow.mapSize.x !== g.shadow) { S.sun.shadow.mapSize.set(g.shadow, g.shadow); S.sun.shadow.map?.dispose(); S.sun.shadow.map = null; } dynamic = 1; resize(); }
+function applyGfx() { const g = GFX[save.gfx]; Object.assign(S.quality, { trees: g.trees, grass: g.grass, lod: g.lod, range: g.range, mirror: g.mirror, mirrorEvery: g.mirrorEvery }); Object.assign(Mirror.settings, { scale: g.planar, every: g.planarEvery }); if (!g.planar) Mirror.dispose(); if (g.beams) Object.assign(Post.settings, { beams: g.beams, steps: g.steps }); if (S.sun.shadow.mapSize.x !== g.shadow) { S.sun.shadow.mapSize.set(g.shadow, g.shadow); S.sun.shadow.map?.dispose(); S.sun.shadow.map = null; } dynamic = 1; resize(); }
 
 function bindMenus()
 {
 	const goFull = async () => { try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); await screen.orientation?.lock?.('landscape'); } catch { /* the page may not be allowed to */ } };
-	$('play').onclick = () => { A.start(); A.setVolume(save.snd); if (matchMedia('(pointer:coarse)').matches && !window.IlhaApp) goFull(); state.playing = true; state.paused = false; document.body.classList.remove('menu'); show('title', false); show('hud', true); cam.idle = 0; toast('Bem-vindo à ilha', save.pos ? 'Seu progresso foi carregado.' : 'O jipe laranja ali na frente é seu. Siga os marcadores no mapa.', 5000); };
+	$('play').onclick = () => { A.start(); A.setVolume(save.snd); if (matchMedia('(pointer:coarse)').matches && !window.IlhaApp) goFull(); state.playing = true; state.paused = false; document.body.classList.remove('menu'); show('title', false); show('hud', true); cam.idle = 0; toast('Bem-vindo à ilha', save.pos ? 'Seu progresso foi carregado.' : 'A moto vermelha logo à frente é sua. O jipe laranja está atrás de você. Siga os marcadores no mapa.', 5000); };
 	$('full').onclick = goFull; $('resume').onclick = () => pause(false); $('unstuck').onclick = () => { unstuck(); pause(false); };
 	$('leave').onclick = () => { show('shop', false); show('hud', true); show('nitro', save.nitro > 0); show('nitroBar', save.nitro > 0); state.paused = false; input.pressed.clear(); };
 	const bind = (id, key, fn) => { const e = $(id), c = e.type === 'checkbox'; c ? e.checked = save[key] : e.value = save[key]; e.oninput = () => { save[key] = c ? e.checked : +e.value; fn(); store(); }; fn(); };
-	bind('gfx', 'gfx', applyGfx); bind('fps', 'fps', () => {}); bind('sens', 'sens', () => look.sens = save.sens); bind('snd', 'snd', () => A.setVolume(save.snd)); bind('radio', 'radio', () => A.setRadio(save.radio));
+	bind('gfx', 'gfx', applyGfx); bind('clock', 'clock', () => { if (!save.clock) S.setTime(S.SUNSET); }); bind('fps', 'fps', () => {}); bind('sens', 'sens', () => look.sens = save.sens); bind('snd', 'snd', () => A.setVolume(save.snd)); bind('radio', 'radio', () => A.setRadio(save.radio));
 	$('bigmap').onclick = e => { const r = e.target.getBoundingClientRect(), k = 2 * W.HALF / r.width; state.waypoint = [(e.clientX - r.left) * k - W.HALF, (e.clientY - r.top) * k - W.HALF]; drawBig(); A.sfx.tap(); };
 	addEventListener('resize', resize); document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(true); A.setVolume(false); } else A.setVolume(save.snd); });
 	window.ilhaBack = () => { if (!$('shop').hidden) $('leave').click(); else if (state.playing) pause(!state.paused); };	// Android back button
@@ -490,7 +516,7 @@ function loop(now)
 	acc = Math.min(acc + dt, STEP * 5);
 	while (acc >= STEP) { state.playing ? simulate(STEP) : (moveTraffic(STEP), P.step(STEP)); acc -= STEP; }
 	const t = acc / STEP;
-	S.setTime((S.env.hour + dt * 24 / DAY_SECONDS) % 24);
+	if (save.clock) S.setTime((S.env.hour + dt * 24 / DAY_SECONDS) % 24);
 	updateCamera(dt, t); present(dt, t); state.call = Math.max(0, state.call - dt);
 	if (state.playing && !state.paused)
 	{
@@ -507,7 +533,7 @@ function loop(now)
 	const p = focusPos(), v = state.car, sp = v ? Math.hypot(...v.velocity()) : 0, ground = heightAt(p[0], p[2]);
 	const q = v?.q, side = v ? Math.abs((v.velocity()[0] * (1 - 2 * (q[1] ** 2 + q[2] ** 2)) + v.velocity()[2] * 2 * (q[0] * q[2] - q[3] * q[1]))) : 0;
 	A.update({ car: !!v, rpm: v ? v.rpm() : 0, throttle: v ? input.gas : 0, speed: sp, altitude: Math.max(0, p[1] - 40), sea: clamp(1 - ground / 14, 0, 1) * 0.8, skid: v?.grounded() ? Math.max(clamp((side - 3) / 8, 0, 1), state.slip ?? 0) : 0 });
-	S.update(dt, focus, camera); S.updateEnv(renderer); S.updateMirror(renderer, dt, focus, [...S.mirrorHidden(), v ? v.mesh : hero]); FX.update(dt, renderer.domElement.height, 1 - S.env.night * 0.75);
+	S.update(dt, focus, camera); S.updateEnv(renderer); S.updateMirror(renderer, dt, focus, [...S.mirrorHidden(), v ? v.mesh : hero]); FX.update(dt, renderer.domElement.height, 1 - S.env.night * 0.75); Spray.update(dt, camera, renderer.domElement.height, GFX[save.gfx].spray); lightSpots(); Mirror.update(renderer, camera, focus);
 	if (GFX[save.gfx].msaa) Post.render(renderer, S.scene, camera); else renderer.render(S.scene, camera);
 	if (save.fps === 1 && ++slow > 90) { slow = 0; const d = clamp(dynamic * (avg > 21 ? 0.88 : avg < 14 ? 1.06 : 1), 0.55, 1); if (Math.abs(d - dynamic) > 0.02) { dynamic = d; resize(); } }
 }
@@ -522,17 +548,17 @@ async function boot()
 		await stage('Plantando a mata', '60%'); await Promise.all(['700', '800'].map(w => document.fonts?.load(`${w} 32px "Barlow Condensed"`))).catch(() => {});
 		renderer = new T.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' }); renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap; renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.82;
 		camera = new T.PerspectiveCamera(62, 1, 0.3, 2600);
-		S.build(); FX.init(S.scene); await stage('Estacionando os carros', '80%'); populate(); buildSpots(); drawMapImage();
+		S.build(); FX.init(S.scene); Spray.init(S.scene); await stage('Estacionando os carros', '80%'); populate(); buildSpots(); drawMapImage();
 		hero = M.makePerson({ cap: 0xff5a3c, bag: true }); S.scene.add(hero); headlight = new T.SpotLight(0xfff1cf, 0, 70, 0.5, 0.6, 1.4); S.scene.add(headlight, headlight.target);
-		const s = save.pos && heightAt(save.pos[0], save.pos[2]) > 0.3 ? save.pos : [W.TOWN.x + 3, 0, 636]; player = new P.Character([s[0], groundAt(s[0], s[2]) + 0.4, s[2]]); cam.yaw = save.pos ? 0 : 0.9; hero.rotation.y = cam.yaw; focus.set(...player.p);
-		S.setTime(save.hour); initInput($('touch')); bindMenus(); text('money', cash(save.money));
+		const s = save.pos && heightAt(save.pos[0], save.pos[2]) > 0.3 ? save.pos : [W.TOWN.x + 3, 0, 636]; player = new P.Character([s[0], groundAt(s[0], s[2]) + 0.4, s[2]]); cam.yaw = save.pos ? 0 : -1.35; hero.rotation.y = cam.yaw; focus.set(...player.p);
+		S.setTime(save.clock ? save.hour : S.SUNSET); initInput($('touch')); bindMenus(); text('money', cash(save.money));
 		await stage('Pronto', '100%'); S.updateEnv(renderer); S.updateMirror(renderer, 0, focus, [...S.mirrorHidden(), hero]); renderer.compile(S.scene, camera);
 	}
 	catch (e) { console.error(e); text('load', `Não foi possível abrir o jogo: ${e.message ?? e}. Atualize o Chrome (ou o Android System WebView) e tente de novo.`); show('bar', false); return; }
 	document.body.classList.replace('loading', 'menu'); show('load', false); show('bar', false); show('play', true); show('full', !window.IlhaApp && !!document.documentElement.requestFullscreen); show('keys', matchMedia('(pointer:fine)').matches);
 	const hot = window.claude?.hot; hot?.snapshot?.(() => { store(); return { save }; });
 	setInterval(() => state.playing && !state.paused && store(), 10000); addEventListener('pagehide', store);
-	window.game = { state, save, vehicles, camera, get player() { return player; }, cam, input, enter, startRace, startDelivery, setTime: S.setTime, spots, renderer, races: W.races, simulate, updateMission, traffic, lamps, props, W, P, S, FX, Post, groundAt, enterShop: openShop, fps: () => 1000 / avg };
+	window.game = { state, save, vehicles, camera, get player() { return player; }, cam, input, enter, startRace, startDelivery, setTime: S.setTime, spots, renderer, races: W.races, simulate, updateMission, traffic, lamps, props, W, P, S, FX, Post, Mirror, Spray, groundAt, enterShop: openShop, fps: () => 1000 / avg };
 	last = performance.now(); requestAnimationFrame(loop);
 }
 const hotReady = window.claude?.hot?.ready;

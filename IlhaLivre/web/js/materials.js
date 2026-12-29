@@ -70,7 +70,12 @@ export function pbr(m, name, { wear = false, parts = false, glass = false, stren
 			#ifdef PARTS
 			varying vec3 vS;
 			#endif`)
-			.replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\nradiance = surroundings(geometryViewDir, geometryNormal, material.roughness) * MIRROR;');
+			.replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+radiance = surroundings(geometryViewDir, geometryNormal, material.roughness) * MIRROR;
+			#ifdef USE_CLEARCOAT
+			clearcoatRadiance = surroundings(geometryViewDir, geometryClearcoatNormal, material.clearcoatRoughness);		// The lacquer mirrors on its own, mostly at the edges through its Fresnel term
+			#endif`);
+		if (m.clearcoat) s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoatF0 = vec3(0.065);');
 		if (wear) s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
 			vec3 tw = pow(abs(normalize(vON)), vec3(4.0)); tw /= tw.x + tw.y + tw.z;
 			wn = texture2D(uWear, vO.zy * 0.45).rg * tw.x + texture2D(uWear, vO.xz * 0.45).rg * tw.y + texture2D(uWear, vO.xy * 0.45).rg * tw.z;
@@ -99,3 +104,6 @@ export function pbr(m, name, { wear = false, parts = false, glass = false, stren
 	};
 	return m;
 }
+
+// Lacquered paint: satin colour below, a smooth transparent layer on top
+export const coat = color => pbr(new T.MeshPhysicalMaterial({ color, vertexColors: true, roughness: 0.4, metalness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03 }), 'coat', { wear: true, strength: 0.9 });
