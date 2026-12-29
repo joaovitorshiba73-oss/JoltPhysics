@@ -450,10 +450,10 @@ function pause(on)
 	const rows = [['Dinheiro', cash(save.money)], ['Pipas encontradas', `${save.kites.length} de ${W.kites.length}`], ['Lugares descobertos', `${save.seen.length} de ${W.landmarks.length}`], ['Entregas feitas', save.deliveries], ['Maior salto', save.jump ? `${save.jump.toFixed(1).replace('.', ',')} s` : 'Nenhum ainda'], ...W.races.map(r => [r.name, save.best[r.id] ? time(save.best[r.id]) : 'Não corrida'])];
 	for (const [k, v] of rows) { const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = k; b.textContent = v; d.append(a, b); }
 }
-const GFX = [{ scale: 1, trees: 260, grass: false, lod: 1.8, shadow: 1024, range: 48, msaa: 0, mirror: 0, mirrorEvery: 1 }, { scale: 1.35, trees: 460, grass: true, lod: 1, shadow: 2048, range: 72, msaa: 2, mirror: 6, mirrorEvery: 2 }, { scale: 2, trees: 720, grass: true, lod: 0.7, shadow: 3072, range: 95, msaa: 4, mirror: 3, mirrorEvery: 1 }];
+const GFX = [{ scale: 1, trees: 260, grass: false, lod: 1.8, shadow: 1024, range: 44, msaa: 0, mirror: 0, mirrorEvery: 1 }, { scale: 1.35, trees: 460, grass: true, lod: 1, shadow: 2048, range: 62, msaa: 2, mirror: 6, mirrorEvery: 2 }, { scale: 2, trees: 720, grass: true, lod: 0.7, shadow: 3072, range: 82, msaa: 4, mirror: 3, mirrorEvery: 1 }];
 let dynamic = 1;
 function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, GFX[save.gfx].scale) * dynamic); renderer.setSize(w, h, false); GFX[save.gfx].msaa ? Post.resize(renderer, GFX[save.gfx].msaa) : Post.dispose(); camera.aspect = w / h; camera.updateProjectionMatrix(); }
-function applyGfx() { const g = GFX[save.gfx]; Object.assign(S.quality, { trees: g.trees, grass: g.grass, lod: g.lod, range: g.range, mirror: g.mirror, mirrorEvery: g.mirrorEvery }); Object.assign(S.sun.shadow.camera, { left: -g.range, right: g.range, top: g.range, bottom: -g.range }); S.sun.shadow.camera.updateProjectionMatrix(); if (S.sun.shadow.mapSize.x !== g.shadow) { S.sun.shadow.mapSize.set(g.shadow, g.shadow); S.sun.shadow.map?.dispose(); S.sun.shadow.map = null; } dynamic = 1; resize(); }
+function applyGfx() { const g = GFX[save.gfx]; Object.assign(S.quality, { trees: g.trees, grass: g.grass, lod: g.lod, range: g.range, mirror: g.mirror, mirrorEvery: g.mirrorEvery }); if (S.sun.shadow.mapSize.x !== g.shadow) { S.sun.shadow.mapSize.set(g.shadow, g.shadow); S.sun.shadow.map?.dispose(); S.sun.shadow.map = null; } dynamic = 1; resize(); }
 
 function bindMenus()
 {

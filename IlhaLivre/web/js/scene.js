@@ -10,6 +10,18 @@ const { N, CELL, HALF, heights, clamp, lerp, smooth, heightAt } = W;
 export const scene = new T.Scene();
 export const uniforms = { uTime: { value: 0 }, uNoise: { value: null }, uRoad: { value: null }, uHeight: { value: null }, uSun: { value: new T.Vector3(0, 1, 0) }, uSunColor: { value: new T.Color() }, uTop: { value: new T.Color() }, uHorizon: { value: new T.Color() }, uNight: { value: 0 }, uDetail: { value: null }, uAoWorld: { value: null }, uAoTown: { value: null } };
 export const sun = new T.DirectionalLight(0xffffff, 3), hemi = new T.HemisphereLight(0xbfe3ff, 0x8a7a55, 1.2);
+// Soft shadow edges from a tent filter over 3 x 3 texels. It is tied to the texels of the map instead of to noise on the screen, so edges do not sparkle in motion.
+// Shadows fade out towards the border of the map.
+{
+	const C = T.ShaderChunk, a = C.shadowmap_pars_fragment.indexOf('vec2 texelSize = vec2( 1.0 ) / shadowMapSize;'), end = ') * 0.2;', b = C.shadowmap_pars_fragment.indexOf(end, a);
+	if (a > 0 && b > a) C.shadowmap_pars_fragment = `${C.shadowmap_pars_fragment.slice(0, a)}
+		vec2 tx = 1.0 / shadowMapSize, st = shadowCoord.xy * shadowMapSize, bs = floor(st + 0.5), fr = st + 0.5 - bs; bs = (bs - 0.5) * tx;
+		vec2 w0 = 3.0 - 2.0 * fr, w1 = 1.0 + 2.0 * fr, o0 = ((2.0 - fr) / w0 - 1.0) * tx, o1 = (fr / w1 + 1.0) * tx; float sz = shadowCoord.z;
+		shadow = (w0.x * w0.y * texture(shadowMap, vec3(bs + o0, sz)) + w1.x * w0.y * texture(shadowMap, vec3(bs + vec2(o1.x, o0.y), sz))
+			+ w0.x * w1.y * texture(shadowMap, vec3(bs + vec2(o0.x, o1.y), sz)) + w1.x * w1.y * texture(shadowMap, vec3(bs + o1, sz))) / 16.0;
+		vec2 rim = abs(shadowCoord.xy - 0.5); shadow = mix(shadow, 1.0, smoothstep(0.43, 0.495, max(rim.x, rim.y)));${C.shadowmap_pars_fragment.slice(b + end.length)}`;
+}
+
 const chunks = [], treeCells = [], spinning = [];
 let sky, water, beam, glow, pools, grass, groundMat, posts, bulbs, envScene, pmrem, envRT, envHour = -9, skyPlain;
 
@@ -250,12 +262,13 @@ function vegetation()
 	const frond = X.palmFrond(), cut = { alphaMap: frond.alphaMap, alphaTest: X.FROND_CUT, side: T.DoubleSide };		// Empty pixels are discarded, so fronds need no sorting
 	const frondGeo = M.frondGeometry(), frondMat = glow(wind(new T.MeshStandardMaterial({ ...cut, map: frond.map, vertexColors: true, roughness: 0.5, alphaToCoverage: true }), 'frond', true), '0.7'), frondShadow = wind(new T.MeshDepthMaterial(cut), 'frond-shadow', true);
 	const geos = M.treeGeometries(), mat = glow(leaves(wind(new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, map: X.leafAtlas(), alphaTest: 0.36, roughness: 0.88 }), 'tree')), 'vMapUv.x < 0.5 || vMapUv.y > 0.5 ? 0.14 : 0.0'), cells = new Map(), size = 170, c = new T.Color(), R = W.rng(8);
+	const treeShadow = wind(new T.MeshDepthMaterial({ map: mat.map, alphaTest: 0.36, side: T.DoubleSide }), 'tree-shadow');		// The same cut-outs and the same wind as on screen
 	for (const t of W.trees) { const k = `${Math.floor(t.x / size)},${Math.floor(t.z / size)},${t.type}`; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(t); }
 	for (const list of cells.values())
 	{
 		const m = new T.InstancedMesh(geos[list[0].type], mat, list.length); let cx = 0, cz = 0;
 		list.forEach((t, i) => { m.setMatrixAt(i, M.at(t.x, t.y, t.z, 0, t.r, 0).scale(new T.Vector3(t.s, t.s, t.s))); const k = 0.82 + R() * 0.3; m.setColorAt(i, c.setRGB(k * (0.95 + R() * 0.2), k, k * 0.92)); cx += t.x / list.length; cz += t.z / list.length; });
-		m.castShadow = true; m.computeBoundingSphere(); scene.add(m); treeCells.push({ m, x: cx, z: cz });
+		m.castShadow = true; m.customDepthMaterial = treeShadow; m.computeBoundingSphere(); scene.add(m); treeCells.push({ m, x: cx, z: cz });
 		if (list[0].type === 0) { const f = new T.InstancedMesh(frondGeo, frondMat, list.length); f.instanceMatrix = m.instanceMatrix; f.instanceColor = m.instanceColor; f.customDepthMaterial = frondShadow; f.castShadow = true; f.computeBoundingSphere(); scene.add(f); treeCells.push({ m: f, x: cx, z: cz }); }
 	}
 	const b = new M.Builder(), v = (x, y, z) => new T.Vector3(x, y, z);
@@ -353,14 +366,29 @@ export const mirrorHidden = () => [grass, glow, beam];
 
 export const quality = { mirror: 6, mirrorEvery: 2, trees: 480, grass: true, lod: 1, shadow: 1024, range: 58 };
 let tick = 0;
+// Fits the shadow camera around the part of the view that is close enough to receive shadows.
+// Its size only depends on the lens, and it moves in whole texels along a fixed grid, so that shadows hold still while the camera travels or turns.
+const shadowDir = new T.Vector3(), centre = new T.Vector3(), ahead = new T.Vector3();
+export const shadowFit = { distance: 0, texel: 0 };
+function fitShadow(focus, camera)
+{
+	const cam = sun.shadow.camera, R = quality.range; if (cam.right !== R) { cam.left = cam.bottom = -R; cam.right = cam.top = R; cam.updateProjectionMatrix(); }
+	const th = Math.tan(camera.fov * Math.PI / 360), half = Math.atan(th * Math.hypot(1, camera.aspect)), wide = half > Math.PI / 4;
+	const radius = wide ? Math.sin(half) : 0.5 / Math.cos(half), offset = wide ? Math.cos(half) : radius, D = R / radius;		// Smallest circle around a view cone of length 1, scaled to the map
+	camera.getWorldDirection(ahead).setY(0); if (ahead.lengthSq() < 1e-4) ahead.set(0, 0, 1); ahead.normalize();
+	centre.copy(camera.position).addScaledVector(ahead, offset * D); centre.y = focus.y; centre.lerp(focus, smooth(12, 30, camera.position.y - focus.y));		// Seen from high up, look after the surroundings of the focus instead
+	if (shadowDir.dot(lightDir) < 0.999992) shadowDir.copy(lightDir);		// The sun advances in steps of a quarter degree, otherwise edges would crawl all day
+	const texel = 2 * R / sun.shadow.mapSize.x; lookM.lookAt(shadowDir, zero, upV); inv.copy(lookM).invert();
+	snap.copy(centre).applyMatrix4(inv); snap.x = Math.round(snap.x / texel) * texel; snap.y = Math.round(snap.y / texel) * texel; snap.applyMatrix4(lookM);
+	sun.target.position.copy(snap); sun.position.copy(snap).addScaledVector(shadowDir, 240); sun.target.updateMatrixWorld(); shadowFit.distance = D; shadowFit.texel = texel;
+}
+
 export function update(dt, focus, camera)
 {
 	uniforms.uTime.value += dt;
 	sky.position.copy(camera.position); water.position.set(Math.round(camera.position.x / 100) * 100, 0, Math.round(camera.position.z / 100) * 100);
 	spinning.forEach(m => m.rotation.z += dt * 0.9); beam.rotation.y += dt * 0.6;
-	const R = quality.range, texel = 2 * R / sun.shadow.mapSize.x;		// Follow the player in whole shadow texels to avoid shimmering
-	lookM.lookAt(lightDir, zero, upV); inv.copy(lookM).invert(); snap.copy(focus).applyMatrix4(inv); snap.x = Math.round(snap.x / texel) * texel; snap.y = Math.round(snap.y / texel) * texel; snap.applyMatrix4(lookM);
-	sun.target.position.copy(snap); sun.position.copy(snap).addScaledVector(lightDir, 160); sun.target.updateMatrixWorld();
+	fitShadow(focus, camera);
 	if (tick++ % 8 === 0)
 	{
 		const p = camera.position;
@@ -373,7 +401,7 @@ export function update(dt, focus, camera)
 export function build()
 {
 	scene.fog = new T.FogExp2(0xffffff, 0.0011);
-	sun.castShadow = true; const s = sun.shadow; s.mapSize.set(quality.shadow, quality.shadow); Object.assign(s.camera, { left: -58, right: 58, top: 58, bottom: -58, near: 1, far: 330 }); s.bias = -0.0006; s.normalBias = 0.06;
+	sun.castShadow = true; const s = sun.shadow; s.mapSize.set(quality.shadow, quality.shadow); Object.assign(s.camera, { near: 1, far: 480 }); s.bias = -0.00035; s.normalBias = 0.06;
 	scene.add(sun, sun.target, hemi);
 	textures(); terrain(); skyAndSea(); town(); vegetation(); setTime(9);
 }
