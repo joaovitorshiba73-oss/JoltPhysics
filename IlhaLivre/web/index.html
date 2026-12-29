@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Ilha Livre</title>
+<meta name="claude:search" content="Ilha Livre is a 3D open world game in Portuguese set on a tropical Brazilian island. The player walks, swims and drives four vehicles with real physics, runs deliveries and races, jumps ramps, finds 30 kites and upgrades cars. Touch controls in landscape, plus keyboard and gamepad; sandbox driving adventure, mundo aberto, GTA-like without violence.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+</head>
+<body class="loading">
+<canvas id="view"></canvas>
+<div id="touch" aria-label="Área de controle: esquerda move, direita gira a câmera"></div>
+
+<div id="hud" hidden>
+	<div class="tl">
+		<button id="mini" data-press="map" aria-label="Abrir mapa"><canvas id="minimap" width="264" height="264"></canvas></button>
+		<div class="info"><strong id="money">R$ 0</strong><span id="place"></span><span id="clock"></span></div>
+	</div>
+	<div id="goal" hidden><b id="goalText"></b><span id="goalSub"></span></div>
+	<div class="tr">
+		<button data-press="call" aria-label="Chamar carro" title="Chamar carro"><svg viewBox="0 0 24 24"><path d="M4 16v-4l2-5h12l2 5v4M4 12h16M4 16h16v3h-3v-3M4 16v3h3v-3"/></svg></button>
+		<button data-press="pause" aria-label="Pausar" title="Pausar"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+	</div>
+	<div id="speed" hidden><b id="kmh">0</b><span>km/h</span><i id="nitroBar"><u></u></i></div>
+	<div id="stick"><div id="knob"></div></div>
+	<button id="action" class="pill" data-press="action" hidden></button>
+	<div class="pad foot">
+		<button data-press="car" id="enter" hidden>Entrar</button>
+		<button data-hold="jump" class="big">Pular</button>
+	</div>
+	<div class="pad drive">
+		<button data-press="car">Sair</button>
+		<button data-hold="nitro" id="nitro" hidden>Nitro</button>
+		<button data-hold="hand">Freio de mão</button>
+		<i></i>
+		<button data-hold="brake" class="big">Freio</button>
+		<button data-hold="gas" class="big gas">Acelerar</button>
+	</div>
+	<div id="toast" role="status"></div>
+	<div id="count"></div>
+</div>
+
+<section id="title">
+	<h1>Ilha Livre</h1>
+	<p id="load">Carregando a física</p>
+	<div id="bar"><i></i></div>
+	<div class="row"><button id="play" class="main" hidden>Jogar</button><button id="full" hidden>Tela cheia</button></div>
+	<p id="keys" hidden>No teclado: WASD anda e dirige, espaço pula ou freia, F entra no carro, E aciona, M abre o mapa.</p>
+</section>
+
+<section id="pause" class="sheet" hidden>
+	<div class="map"><canvas id="bigmap" width="1024" height="1024"></canvas><p>Toque no mapa para marcar um destino</p></div>
+	<div class="side">
+		<h2>Pausa</h2>
+		<div class="row"><button id="resume" class="main">Continuar</button><button id="unstuck">Voltar à estrada</button></div>
+		<dl id="stats"></dl>
+		<h3>Ajustes</h3>
+		<label for="gfx">Gráficos <select id="gfx"><option value="0">Leve</option><option value="1">Equilibrado</option><option value="2">Alto</option></select></label>
+		<label for="fps">Quadros <select id="fps"><option value="1">Máximo da tela (até 144 Hz)</option><option value="2">Metade, economiza bateria</option></select></label>
+		<label for="sens">Câmera <input id="sens" type="range" min="0.4" max="2" step="0.1"></label>
+		<label for="snd">Som <input id="snd" type="checkbox"></label>
+		<label for="radio">Rádio do carro <input id="radio" type="checkbox"></label>
+	</div>
+</section>
+
+<section id="shop" class="sheet" hidden>
+	<div class="side">
+		<h2>Oficina</h2><p id="wallet"></p>
+		<div id="items"></div>
+		<h3>Pintura, R$ 100</h3><div id="paints"></div>
+		<button id="leave" class="main">Voltar para a rua</button>
+	</div>
+</section>
+<div id="turn"><p>Vire o celular de lado para jogar melhor</p></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

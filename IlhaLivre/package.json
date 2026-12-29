@@ -1,0 +1,17 @@
+{
+	"name": "ilha-livre",
+	"version": "1.0.0",
+	"private": true,
+	"type": "module",
+	"description": "Open world game for Android phones built on Jolt Physics",
+	"scripts": {
+		"vendor": "sh vendor.sh",
+		"apk": "sh build_apk.sh",
+		"start": "python3 -m http.server 8080 -d web"
+	},
+	"dependencies": {
+		"@fontsource/barlow-condensed": "6.0.1",
+		"jolt-physics": "1.1.2",
+		"three": "0.188.0"
+	}
+}

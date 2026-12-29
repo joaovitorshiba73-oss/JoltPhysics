@@ -1,0 +1,19 @@
+# Ilha Livre
+
+A small open world game for Android phones, tuned for the Motorola Edge 70 Fusion (2772 x 1272, 144 Hz), using Jolt Physics for terrain, vehicles, character and props. The game text is in Brazilian Portuguese.
+
+It uses the published [JoltPhysics.js](https://github.com/jrouwe/JoltPhysics.js) WebAssembly package and three.js, not a build of the `Jolt/` folder next to it.
+
+- `web/js/world.js`: island generation (heights, roads, town, trees, races). Pure data.
+- `web/js/physics.js`: height field, vehicles, `CharacterVirtual`, ray casts.
+- `web/js/scene.js`, `models.js`: rendering. All models and textures are made in code.
+- `web/js/main.js`: game loop, missions, garage, maps and menus.
+- `android/`: full screen WebView host that serves `web/` from the APK, so the game works offline.
+
+```
+npm run vendor    # copy three.js, Jolt and the font to web/vendor
+npm start         # http://localhost:8080
+npm run apk       # dist/IlhaLivre.apk, see build_apk.sh for the packages it needs
+```
+
+`build_apk.sh` creates a signing key in `android/ilha.keystore` on first use. It is not committed. Keep a copy: Android only installs an update signed with the same key.
